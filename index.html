@@ -325,6 +325,14 @@
   .il-ctrl button.go{background:var(--accent);border-color:var(--accent);color:#1a0d06}
   .il-ctrl button.off{opacity:.45}
   body.in-ilive .sports, body.in-ilive .tabs{display:none!important}
+  .runacts{display:grid;grid-template-columns:1.3fr 1fr;gap:8px;margin-bottom:2px}
+  .runacts .wide-btn{margin:0 0 4px}
+  .seg.rtype{margin:0 0 12px}
+  .seg.rtype button{flex:1;text-align:center}
+  .rf-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .sheet input:disabled{opacity:.8;color:var(--accent2)}
+  .editrun{font-size:14px;margin-left:12px;vertical-align:middle}
+  .il-ctrl.tm{grid-template-columns:1fr 1fr}
   .cacts{display:flex;gap:2px;justify-content:center;margin-top:auto}
   .cacts i{display:flex;width:15px;height:15px;border-radius:4px;align-items:center;justify-content:center;font-style:normal}
   .ca-run{background:#5a3220;color:#ffb38f}.ca-bike{background:#1f4656;color:#7fd3f0}.ca-swim{background:#273a6b;color:#9db4ff}.ca-gym{background:#1f4d33;color:var(--go)}
@@ -571,7 +579,7 @@
   <div id="content"></div>
 
   <footer id="footer" hidden>
-    <span>Saved on this device only · v34<br>Maps &amp; city names © OpenStreetMap</span>
+    <span>Saved on this device only · v35<br>Maps &amp; city names © OpenStreetMap</span>
     <span>
       <button id="clearBtn" type="button">Clear all runs</button>
       <span class="confirm" id="confirm"><span>Delete all?</span><button class="danger" id="yesClear" type="button">Delete</button><button id="noClear" type="button">Cancel</button></span>
@@ -1291,7 +1299,7 @@
     if (existing) {
       // A watch recording replaces the route and stats of a run that so far only had Polar Beat data.
       if (isPolar(existing.source) && !existing.source.includes('+') && r.source && !isPolar(r.source))
-        for (const f of ['route', 'prof', 'gpsDist', 'distance', 'duration', 'start', 'end', 'kcal', 'stride', 'speedAvg', 'cadenceSpm', 'indoor', 'city']) if (r[f] != null) existing[f] = r[f];
+        for (const f of ['route', 'prof', 'gpsDist', 'distance', 'duration', 'start', 'end', 'kcal', 'stride', 'speedAvg', 'cadenceSpm', 'indoor', 'city']) if (r[f] != null && !(existing.distSet && (f === 'distance' || f === 'indoor'))) existing[f] = r[f];
       // Otherwise fill in only what the saved run is missing, so a second source never overwrites good data.
       if (r.route && (!existing.route || (r.prof && !existing.prof))) existing.route = r.route;
       for (const f of ['distance', 'duration', 'kcal', 'end', 'hr', 'hrMax', 'hrSeries', 'stride', 'speedAvg', 'prof', 'gpsDist', 'cadenceSpm', 'name'])
@@ -1303,6 +1311,11 @@
         dedupeHr(existing);
       }
       if (r.source && existing.source && !existing.source.includes(r.source)) existing.source += ' + ' + r.source;
+      // A distance you typed in wins: stretch the watch's treadmill distance profile to match it, so splits agree.
+      if (existing.distSet && existing.prof && existing.prof.length && !existing.route) {
+        const last = existing.prof[existing.prof.length - 1][0];
+        if (last > 0 && Math.abs(last - existing.distance) > 5) existing.prof = existing.prof.map(([m, s]) => [Math.round(m * existing.distance / last), s]);
+      }
       return false;
     }
     delete r.routePath; delete r.kind;
@@ -1993,7 +2006,7 @@
   };
   const SPORTS = {
     health: { name: 'Health', tabs: [['health', 'Overview', '#health']], sub: [['sleep', '#health-sleep'], ['day', '#health-day']] },
-    run: { name: 'Run', tabs: [['runs', 'Runs', ''], ['intervals', 'Intervals', '#intervals'], ['records', 'Records', '#records'], ['plan', 'Plan', '#plan']], sub: [['ilive', '#ilive-run']] },
+    run: { name: 'Run', tabs: [['runs', 'Runs', ''], ['intervals', 'Intervals', '#intervals'], ['records', 'Records', '#records'], ['plan', 'Plan', '#plan']], sub: [['ilive', '#ilive-run'], ['treadmill', '#treadmill']] },
     bike: { name: 'Bike', tabs: [['rides', 'Rides', '#bike'], ['intervals', 'Intervals', '#bike-intervals'], ['records', 'Records', '#bike-records'], ['plan', 'Plan', '#bike-plan']], sub: [['ilive', '#ilive-bike']] },
     swim: { name: 'Swim', tabs: [['swims', 'Swims', '#swim'], ['records', 'Records', '#swim-records']] },
     workout: { name: 'Workout', tabs: [['week', 'Calendar', '#workout'], ['presets', 'Workouts', '#workout-presets'], ['exercises', 'Exercises', '#workout-exercises']], sub: [['live', '#workout-live'], ['lift', '#workout-lift']] }
@@ -3316,6 +3329,123 @@
     $('content').prepend(el);
   }
 
+  /* ---------- Treadmill / manual runs: a stopwatch to record one, and a form to log or correct distance ---------- */
+  const TRUN_KEY = 'runlog.trun';
+  try { state.trun = JSON.parse(localStorage.getItem(TRUN_KEY) || 'null'); } catch {}
+  const saveTrun = () => { try { state.trun ? localStorage.setItem(TRUN_KEY, JSON.stringify(state.trun)) : localStorage.removeItem(TRUN_KEY); } catch {} };
+  const trunElapsed = T => ((T.pausedAt || Date.now()) - T.start - (T.pausedTotal || 0)) / 1000;
+  const pad2 = n => String(n).padStart(2, '0');
+  const localDate = t => { const d = new Date(t); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+  const localTime = t => { const d = new Date(t); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+  const fmtHMS = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad2(m)}:${pad2(x)}` : `${m}:${pad2(x)}`; };
+  function parseHMS(t) { // "32:15", "1:02:30", "45" (minutes)
+    t = String(t || '').trim(); if (!t) return 0;
+    const p = t.split(':').map(Number); if (p.some(n => !isFinite(n) || n < 0)) return 0;
+    if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
+    if (p.length === 2) return p[0] * 60 + p[1];
+    return Math.round(p[0] * 60);
+  }
+  // form used for a new run and for editing one (state.runForm = { mode: 'new' | 'edit', id, start, duration, distance, indoor, hr, kcal, name })
+  function runFormHtml(f) {
+    const U = state.unit;
+    return `<form class="sheet" id="runForm">
+      <h3>${f.mode === 'edit' ? 'Edit run' : f.fromTimer ? 'Save your treadmill run' : 'Log a run'}</h3>
+      <div class="seg rtype" role="group" aria-label="Run type">${[['1', 'Treadmill / indoor'], ['0', 'Outdoor']].map(([v, l]) => `<button type="button" data-rtype="${v}" aria-pressed="${(v === '1') === !!f.indoor}">${l}</button>`).join('')}</div>
+      <label>Distance (${U})<input id="rfDist" type="number" inputmode="decimal" step="0.01" min="0" placeholder="e.g. ${U === 'km' ? '5.00' : '3.10'}" value="${f.distance ? (f.distance / M_PER[U]).toFixed(2) : ''}"></label>
+      <div class="rf-two">
+        <label>Time (h:mm:ss or mm:ss)<input id="rfDur" inputmode="numeric" placeholder="32:15" value="${f.duration ? fmtHMS(f.duration) : ''}"></label>
+        <label>Pace<input id="rfPace" disabled value=""></label>
+      </div>
+      ${f.mode === 'edit' && f.lockTime ? '' : `<div class="rf-two">
+        <label>Date<input id="rfDate" type="date" value="${localDate(f.start)}"></label>
+        <label>Start time<input id="rfTime" type="time" value="${localTime(f.start)}"></label>
+      </div>`}
+      <div class="rf-two">
+        <label>Avg heart rate (optional)<input id="rfHr" type="number" inputmode="numeric" min="40" max="230" placeholder="bpm" value="${f.hr || ''}"></label>
+        <label>Calories (optional)<input id="rfKcal" type="number" inputmode="numeric" min="0" placeholder="kcal" value="${f.kcal || ''}"></label>
+      </div>
+      <label>Name (optional)<input id="rfName" maxlength="60" placeholder="e.g. Easy treadmill run" value="${esc(f.name || '')}"></label>
+      ${f.mode === 'edit' && f.hasWatch ? `<div class="note" style="margin:-4px 0 10px">Heart rate and calories from your watch stay as they are. Leave those boxes empty to keep them.</div>` : `<div class="note" style="margin:-4px 0 10px">If your watch also recorded this run, importing your Health export later adds its heart rate to this run, and the distance you typed here is kept.</div>`}
+      <div class="sheet-btns">${f.mode === 'edit' ? '' : ''}<button type="button" id="rfCancel">Cancel</button><button type="submit" class="primary">Save run</button></div>
+    </form>`;
+  }
+  function wireRunForm(f, after) {
+    const pace = () => { const d = parseFloat($('rfDist').value), s = parseHMS($('rfDur').value); $('rfPace').value = d > 0 && s > 0 ? fmtPace(s, d * M_PER[state.unit]) + ' /' + state.unit : ''; };
+    pace();
+    $('runForm').addEventListener('input', pace);
+    document.querySelectorAll('[data-rtype]').forEach(b => b.onclick = () => { f.indoor = b.dataset.rtype === '1'; document.querySelectorAll('[data-rtype]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    $('rfCancel').onclick = () => { state.runForm = null; render(); };
+    $('runForm').onsubmit = e => {
+      e.preventDefault();
+      const dist = parseFloat($('rfDist').value), dur = parseHMS($('rfDur').value);
+      if (!(dist > 0)) { $('rfDist').focus(); showMsg('Type the distance from the treadmill.', true); return; }
+      if (!(dur > 0)) { $('rfDur').focus(); showMsg('Type how long the run took, like 32:15.', true); return; }
+      let start = f.start;
+      if ($('rfDate')) { const t = new Date(`${$('rfDate').value}T${$('rfTime').value || '12:00'}`).getTime(); if (isFinite(t)) start = t; }
+      const hr = parseInt($('rfHr').value, 10), kcal = parseInt($('rfKcal').value, 10), name = $('rfName').value.trim();
+      const meters = Math.round(dist * M_PER[state.unit]);
+      showMsg('');
+      if (f.mode === 'edit') {
+        const r = state.runs.find(x => x.id === f.id); if (!r) return;
+        if (r.prof && r.prof.length && r.distance && !r.route) r.prof = r.prof.map(([m, s]) => [Math.round(m * meters / r.distance), s]); // treadmill splits follow the new distance
+        r.distance = meters; r.distSet = true; r.duration = dur; r.indoor = !!f.indoor; r.indoorSet = true;
+        if (!f.lockTime) { r.start = start; r.end = start + dur * 1000; }
+        if (hr > 0) r.hr = hr; if (kcal > 0) r.kcal = kcal; if (name) r.name = name; else delete r.name;
+      } else {
+        const r = { start, end: start + dur * 1000, duration: dur, distance: meters, distSet: true, kcal: kcal > 0 ? kcal : 0, hr: hr > 0 ? hr : 0, source: 'Manual', indoor: !!f.indoor, indoorSet: true };
+        if (name) r.name = name;
+        const ex = state.runs.find(x => Math.abs(x.start - r.start) < 180000 || overlapShare(x, r) >= 0.5);
+        if (ex) { // the watch already recorded it: keep its heart rate, use your distance
+          ex.distance = meters; ex.distSet = true; ex.indoor = r.indoor; ex.indoorSet = true;
+          if (!ex.duration) ex.duration = dur; if (!ex.hr && r.hr) ex.hr = r.hr; if (!ex.kcal && r.kcal) ex.kcal = r.kcal; if (name) ex.name = name;
+          showMsg('This matched a run your watch already recorded, so the distance was added to it.');
+        } else addRun(r);
+      }
+      save(); state.runForm = null; after ? after() : render();
+    };
+  }
+  function renderTreadmill() {
+    const T = state.trun;
+    if (!T) { goHash(''); return; }
+    document.body.classList.add('in-ilive'); wakeOn();
+    const paint = () => {
+      $('content').innerHTML = `<div class="ilive">
+        <div class="il-top"><div><b>Treadmill run</b><small>Started ${esc(new Date(T.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}</small></div></div>
+        <div class="il-card" style="background:#2a1a12;border-color:#5a3220">
+          <div class="il-part">${T.pausedAt ? 'Paused' : 'Running'}</div>
+          <div class="il-clock" id="tmClock">${fmtHMS(trunElapsed(T))}</div>
+          <div class="il-cue">When you finish, tap <b>Finish</b> and type the distance from the treadmill.</div>
+        </div>
+        <div class="il-ctrl tm">
+          <button type="button" class="go" id="tmPause">${T.pausedAt ? '▶ Resume' : '❚❚ Pause'}</button>
+          <button type="button" id="tmFinish">■ Finish</button>
+        </div>
+        <button type="button" class="wide-btn" id="tmDiscard">Discard</button>
+        <div class="note">Start the indoor run on your watch too if you want heart rate: importing your Health export later adds it to this run. The screen stays on while the timer runs.</div>
+      </div>`;
+      $('tmPause').onclick = () => { if (T.pausedAt) { T.pausedTotal += Date.now() - T.pausedAt; T.pausedAt = null; } else T.pausedAt = Date.now(); saveTrun(); paint(); };
+      $('tmFinish').onclick = () => {
+        const dur = Math.round(trunElapsed(T));
+        state.runForm = { mode: 'new', fromTimer: true, start: T.start, duration: dur, indoor: true };
+        state.trun = null; saveTrun(); document.body.classList.remove('in-ilive');
+        try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
+        goHash('');
+      };
+      $('tmDiscard').onclick = () => { const b = $('tmDiscard'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to discard'; b.classList.add('danger'); return; } state.trun = null; saveTrun(); goHash(''); };
+    };
+    paint();
+    clearInterval(state.tmTick);
+    state.tmTick = setInterval(() => { if (!$('tmClock')) { clearInterval(state.tmTick); return; } $('tmClock').textContent = fmtHMS(trunElapsed(T)); }, 250);
+  }
+  function trunBanner(view) {
+    if (!state.trun || view === 'treadmill' || document.body.classList.contains('in-run')) return;
+    const el = document.createElement('button');
+    el.type = 'button'; el.className = 'livebar';
+    el.innerHTML = `<span>● Treadmill run in progress · ${fmtHMS(trunElapsed(state.trun))}</span><b>Open ›</b>`;
+    el.onclick = () => goHash('#treadmill');
+    $('content').prepend(el);
+  }
+
   /* ---------- Sleep: one night at a time ---------- */
   const STAGES = [['awake', 'Awake', '#d9d0ff'], ['rem', 'REM', '#a690ff'], ['core', 'Core', '#7d63e6'], ['deep', 'Deep', '#5e45c4']];
   function hypnogram(key, n) {
@@ -3412,7 +3542,7 @@
 
   function render() {
     renderView();
-    liveBanner(routeFromHash().view); ivBanner(routeFromHash().view);
+    liveBanner(routeFromHash().view); ivBanner(routeFromHash().view); trunBanner(routeFromHash().view);
   }
   function renderView() {
     $('content').oninput = null;
@@ -3421,11 +3551,12 @@
     let { sport, view } = routeFromHash();
     if (view === 'run' && !run) view = 'runs';
     document.body.classList.toggle('in-run', view === 'run' || view === 'ride');
-    document.body.classList.toggle('in-records', view === 'records' || view === 'plan' || view === 'intervals' || view === 'ilive' || sport === 'bike' || sport === 'swim' || sport === 'workout');
+    document.body.classList.toggle('in-records', view === 'records' || view === 'plan' || view === 'intervals' || view === 'ilive' || view === 'treadmill' || sport === 'bike' || sport === 'swim' || sport === 'workout');
     renderNavs(sport, view);
     destroyMaps();
     if (!(sport === 'workout' && view === 'live')) leaveLive();
-    if (view !== 'ilive') { clearInterval(ivTick); document.body.classList.remove('in-ilive'); }
+    if (view !== 'ilive' && view !== 'treadmill') { clearInterval(ivTick); document.body.classList.remove('in-ilive'); }
+    if (view === 'treadmill') { state.shownRun = null; return renderTreadmill(); }
     if (view === 'intervals') { state.shownRun = null; return renderIntervals(sport); }
     if (view === 'ilive') { state.shownRun = null; return renderILive(); }
     if (sport === 'health') { state.shownRun = null; return view === 'sleep' ? renderSleep() : view === 'day' ? renderDay() : renderHealth(); }
@@ -3442,16 +3573,26 @@
     }
     const runs = [...state.runs].sort((a, b) => b.start - a.start);
     $('footer').hidden = !runs.length;
+    const actions = (state.runForm && state.runForm.mode === 'new' ? runFormHtml(state.runForm) : `<div class="runacts">
+        <button type="button" class="wide-btn primary" id="tmStart">${state.trun ? '● Treadmill run in progress ›' : '▶ Start treadmill run'}</button>
+        <button type="button" class="wide-btn" id="logRun">+ Log a run</button></div>`);
+    const wireActions = () => {
+      if ($('tmStart')) $('tmStart').onclick = () => { if (!state.trun) { state.trun = { start: Date.now(), pausedAt: null, pausedTotal: 0 }; saveTrun(); } goHash('#treadmill'); };
+      if ($('logRun')) $('logRun').onclick = () => { state.runForm = { mode: 'new', start: Date.now() - 1800000, indoor: true }; render(); window.scrollTo(0, 0); $('rfDist').focus(); };
+      if ($('runForm')) wireRunForm(state.runForm);
+    };
+    if (!runs.length && state.runForm) { $('content').innerHTML = actions; wireActions(); return; }
     if (!runs.length) {
       $('content').innerHTML = `<div class="empty"><div class="big">No runs yet</div>
-        Tap <b>Import</b> at the top and choose your Health <b>export.zip</b>.<br>
+        Tap <b>Import</b> at the top and choose your Health <b>export.zip</b>, or log a treadmill run yourself.<br>
         <button class="ghost" id="sampleBtn" type="button">Preview with sample runs</button></div>`;
+      $('content').insertAdjacentHTML('afterbegin', actions); wireActions();
       $('sampleBtn').onclick = () => { sampleRuns().forEach(addRun); save(); render(); };
       return;
     }
     const U = state.unit;
     const shown = periodRuns(runs);
-    let html = periodHtml(runs, shown) + `<h2>${state.period === 'all' ? 'All runs' : 'Runs ' + (state.periodOffset === 0 ? PERIOD_NAMES[state.period] : 'in this ' + state.period)}</h2>`;
+    let html = actions + periodHtml(runs, shown) + `<h2>${state.period === 'all' ? 'All runs' : 'Runs ' + (state.periodOffset === 0 ? PERIOD_NAMES[state.period] : 'in this ' + state.period)}</h2>`;
     if (!shown.length) html += `<div class="note" style="margin:0 2px 8px">No runs in this ${state.period}.</div>`;
     for (const r of shown) {
       const badge = (r.indoor ? '<span class="badge">Treadmill</span>' : (r.source === 'Sample' ? '<span class="badge">Sample</span>' : '')) + (r.hrBySrc && r.hrBySrc.polar ? '<span class="badge polar">Polar HR</span>' : '');
@@ -3471,23 +3612,31 @@
       </a>`;
     }
     $('content').innerHTML = html;
-    wireWeek();
+    wireWeek(); wireActions();
     if (state.listScroll != null) { window.scrollTo(0, state.listScroll); state.listScroll = null; }
   }
 
   function renderRun(r) {
     const U = state.unit, same = state.shownRun === r.id, y = window.scrollY;
-    const badge = r.indoor ? '<span class="badge">Treadmill</span>' : (r.source === 'Sample' ? '<span class="badge">Sample</span>' : '');
+    const badge = (r.indoor ? '<span class="badge">Treadmill</span>' : (r.source === 'Sample' ? '<span class="badge">Sample</span>' : '')) + (r.distSet ? '<span class="badge">Distance typed in</span>' : '');
+    if (state.runForm && state.runForm.mode === 'edit' && state.runForm.id !== r.id) state.runForm = null;
     $('footer').hidden = true;
     $('content').innerHTML = `<div class="runpage">
       <button class="back" id="backBtn" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>All runs</button>
       ${r.name ? `<div class="rname">${esc(r.name)}</div>` : ''}
       <div class="when">${esc(fmtDate(r.start))} ${badge}</div>
       ${r.city ? `<div class="city"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>${esc(r.city)}</div>` : ''}
-      <div class="dist big">${r.distance ? fmtDist(r.distance) : '–'}<small>${U}</small></div>
+      <div class="dist big">${r.distance ? fmtDist(r.distance) : '–'}<small>${U}</small><button type="button" class="linkbtn editrun" id="editRun">${r.distance ? 'Edit' : '+ Add distance'}</button></div>
+      ${state.runForm && state.runForm.mode === 'edit' && state.runForm.id === r.id ? runFormHtml(state.runForm) : ''}
       ${detailHtml(r)}
     </div>`;
-    $('backBtn').onclick = goToList;
+    $('backBtn').onclick = () => { state.runForm = null; goToList(); };
+    $('editRun').onclick = () => {
+      const hasWatch = r.source !== 'Manual';
+      state.runForm = { mode: 'edit', id: r.id, start: r.start, duration: r.duration, distance: r.distance, indoor: !!r.indoor, hr: hasWatch ? '' : r.hr, kcal: hasWatch ? '' : r.kcal, name: r.name, hasWatch, lockTime: hasWatch };
+      render(); $('rfDist').focus();
+    };
+    if ($('runForm')) wireRunForm(state.runForm);
     document.querySelectorAll('[data-hrpick]').forEach(b => b.onclick = () => {
       r.hrPick = b.dataset.hrpick; const cur = hrOf(r); r.hr = cur.avg; r.hrMax = cur.max; save(); render();
     });
