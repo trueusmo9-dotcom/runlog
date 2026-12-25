@@ -118,6 +118,24 @@ h1 em{font-style:normal;color:var(--accent2)}
 .wk s u{position:absolute;left:0;right:0;bottom:0;text-decoration:none;border-radius:4px}
 .wk em{font-style:normal;font-weight:600}
 .focus{font-size:13.5px;margin-top:6px}
+.wk{flex-basis:84px}
+.wk s i{position:absolute;left:0;right:0;height:1px;background:#eef0f3;opacity:.7;z-index:1}
+.wk small{display:block;font-size:9.5px;color:var(--muted);margin-top:2px}
+.wk.st-hit{border-color:#1f4d33}.wk.st-miss,.wk.st-over{border-color:#5a2a2a}
+.tw-st{font:700 28px/1.05 var(--num);margin-top:2px}
+.tw-msg{font-size:13.5px;margin:2px 0 10px}
+.tw-bars{display:grid;gap:9px}
+.tw-row{display:grid;grid-template-columns:68px 1fr 86px;gap:8px;align-items:center;font-size:12.5px;color:var(--muted)}
+.tw-row s{display:block;height:12px;border-radius:6px;background:var(--card2);position:relative;overflow:hidden;text-decoration:none}
+.tw-row s u{position:absolute;left:0;top:0;bottom:0;border-radius:6px;text-decoration:none;z-index:1}
+.tw-row s em{position:absolute;top:0;bottom:0;background:rgba(238,240,243,.13);border-left:1px dashed rgba(238,240,243,.5);font-style:normal}
+.tw-row b{font:600 16px var(--num);color:var(--text);text-align:right}
+.tw-row b small{font:500 11px Inter;color:var(--muted)}
+.warn{display:grid;gap:10px;border-color:#5a3a20;background:#21180f}
+.warn.ok{border-color:#1f4d33;background:#10201a}
+.warn div{font-size:13px;color:#d6d9de}
+.warn b{display:block;font-size:14px;color:var(--accent2);margin-bottom:2px}
+.warn.ok b{color:var(--go)}
 .focus b{color:var(--accent2)}
 </style>
 
@@ -380,6 +398,70 @@ function phaseOf(ws) {
   for (const [n, len, c] of PH) { if (w < acc + len) return { n, c }; acc += len; }
   return { n: 'Foundation', c: '#8a4a2c' };
 }
+
+/* ---------- weekly targets: a gradual build from where you are now to race day ---------- */
+const kmOf = list => list.filter(a => a.kind === 'run').reduce((s, a) => s + a.dist, 0) / 1000;
+const weekActs = ws => acts.filter(a => a.t >= ws && a.t < addDays(ws, 7));
+const weekActual = ws => { const w = weekActs(ws); return { load: w.reduce((s, a) => s + a.load, 0), km: kmOf(w), long: Math.max(0, ...w.filter(a => a.kind === 'run').map(a => a.dist / 1000)), runs: w.filter(a => a.kind === 'run').length }; };
+if (!cfg.planStart || !cfg.base) { // remember where the build started, so past weeks keep the same targets
+  const prev = [1, 2, 3, 4].map(i => weekActual(addDays(nowWeek, -7 * i)));
+  const avgL = prev.reduce((s, w) => s + w.load, 0) / 4, avgK = prev.reduce((s, w) => s + w.km, 0) / 4, avgLong = Math.max(...prev.map(w => w.long));
+  cfg.planStart = nowWeek;
+  cfg.base = { load: Math.round(Math.min(280, Math.max(150, avgL * 1.05))), km: Math.round(Math.min(40, Math.max(15, avgK * 1.05))), long: Math.round(Math.min(18, Math.max(8, avgLong))) };
+  saveCfg();
+}
+// [load, km, long run km] at the start and end of each phase
+const PHASE_T = { Foundation: [[cfg.base.load, cfg.base.km, cfg.base.long], [300, 40, 18]], Base: [[300, 40, 18], [360, 50, 24]], Build: [[360, 50, 24], [420, 58, 30]], Peak: [[420, 58, 30], [450, 64, 32]] };
+const PLAN = (() => {
+  const wks = []; for (let ws = weekStart(cfg.planStart); ws <= raceWeek; ws = addDays(ws, 7)) wks.push(ws);
+  const byPh = {}; wks.forEach(ws => { const n = phaseOf(ws).n; (byPh[n] = byPh[n] || []).push(ws); });
+  let peakLoad = 450, peakKm = 64;
+  return wks.map((ws, idx) => {
+    const ph = phaseOf(ws), list = byPh[ph.n], j = list.indexOf(ws), f = list.length > 1 ? j / (list.length - 1) : 1;
+    let load, km, long, light = false;
+    if (ph.n === 'Taper') {
+      const k = [0.7, 0.55, 0.35][Math.min(2, j)]; load = peakLoad * k; km = peakKm * k; long = [24, 16, 42.2][Math.min(2, j)];
+    } else {
+      const [a, b] = PHASE_T[ph.n]; load = a[0] + (b[0] - a[0]) * f; km = a[1] + (b[1] - a[1]) * f; long = a[2] + (b[2] - a[2]) * f;
+      if ((idx + 1) % 4 === 0) { light = true; load *= 0.8; km *= 0.8; long *= 0.75; }
+      if (ph.n === 'Peak' && !light) { peakLoad = load; peakKm = km; }
+    }
+    return { ws, idx, ph, light, race: ws === raceWeek, load: Math.round(load / 5) * 5, km: Math.round(km), long: Math.round(long * 2) / 2 };
+  });
+})();
+const planWeek = ws => PLAN.find(p => p.ws === ws);
+function weekStatus(t, a, ws) {
+  const elapsed = Math.min(7, Math.floor((today - ws) / DAY) + 1) / 7, done = ws < nowWeek;
+  if (a.load > t.load * 1.2) return ['over', 'Too much', `${Math.round(a.load - t.load)} over target. Keep the rest of the week easy.`];
+  if (a.load >= t.load * 0.9) return ['hit', 'Target hit ✓', done ? 'Week complete.' : 'You can stop here or add an easy run.'];
+  if (done) return ['miss', 'Missed', `Finished ${Math.round(a.load / t.load * 100)}% of the target.`];
+  const left = t.load - a.load, mins = Math.round(left / 46 * 60 / 5) * 5;
+  if (a.load >= t.load * elapsed * 0.8) return ['ok', 'On track', `${Math.round(left)} load to go, about ${mins} min of easy running.`];
+  return ['behind', 'Behind', `${Math.round(left)} load to go, about ${mins} min of easy running in ${7 - Math.floor((today - ws) / DAY) - 1} days.`];
+}
+const STATUS_C = { hit: '#3ddc84', ok: '#7fd3f0', behind: '#ffb38f', over: '#ff8a8a', miss: '#ff8a8a' };
+function warnings() {
+  const out = [], s = series, n = s.length;
+  if (n > 8) { const up = s[n - 1].ctl - s[n - 8].ctl; if (up > 5) out.push(['Ramping fast', `Fitness is up ${up.toFixed(1)} in 7 days. More than about 5 a week raises injury risk; keep the next few days easy.`]); }
+  let low = 0; for (let i = n - 1; i >= 0 && s[i].tsb < -25; i--) low++;
+  if (low >= 7) out.push(['Tired for a while', `Form has been below −25 for ${low} days. Take an extra easy or rest day.`]);
+  else if (nowS.tsb < -25) out.push(['Very tired today', `Form is ${nowS.tsb.toFixed(1)}. That’s fine for a day or two in a hard block, not for longer.`]);
+  const lw = weekActual(addDays(nowWeek, -7)), pw = weekActual(addDays(nowWeek, -14));
+  if (pw.load > 50 && lw.load > pw.load * 1.25) out.push(['Big jump last week', `Last week’s load was ${Math.round((lw.load / pw.load - 1) * 100)}% higher than the week before. Aim for 10% or less.`]);
+  return out;
+}
+function thisWeekHtml() {
+  const t = planWeek(nowWeek); if (!t) return '';
+  const a = weekActual(nowWeek), [st, label, msg] = weekStatus(t, a, nowWeek), N = PLAN.length;
+  const bar = (v, tgt, unitTxt, c) => `<div class="tw-row"><span>${unitTxt}</span><s><u style="width:${Math.min(100, v / (tgt * 1.25) * 100)}%;background:${c}"></u><em style="left:${(0.9 / 1.25 * 100).toFixed(1)}%;width:${(0.3 / 1.25 * 100).toFixed(1)}%"></em></s><b>${unitTxt === 'Long run' ? a.long.toFixed(1) : Math.round(v)}<small> / ${tgt}${unitTxt === 'Load' ? '' : ' km'}</small></b></div>`;
+  const w = warnings();
+  return `<div class="card tw"><div class="ch"><span>This week · W${t.idx + 1} of ${N}</span><i>${shortDate(nowWeek)}–${shortDate(addDays(nowWeek, 6))}</i></div>
+    <div class="tw-st" style="color:${STATUS_C[st]}">${label}</div><div class="tw-msg">${msg}</div>
+    <div class="tw-bars">${bar(a.load, t.load, 'Load', STATUS_C[st])}${bar(a.km, t.km, 'Running', '#ff6b35')}${t.race ? '' : bar(a.long, t.long, 'Long run', a.long >= t.long * 0.9 ? '#3ddc84' : '#c3a6ff')}</div>
+    <div class="facts"><span style="color:${t.ph.c}">${t.ph.n}</span>${t.light ? '<span>Lighter week</span>' : ''}<span>${a.runs} run${a.runs === 1 ? '' : 's'} so far</span>${t.race ? '<span>Race week: Sunday!</span>' : `<span>Long run goal ${t.long} km</span>`}</div>
+    <div class="src">Shaded band on each bar = target zone (90–120%). Targets build gradually from your recent weeks; every 4th week is lighter.</div></div>
+  <div class="card warn${w.length ? '' : ' ok'}">${w.length ? w.map(([h, m]) => `<div><b>⚠ ${h}</b>${m}</div>`).join('') : '<div><b>✓ No warnings</b>Your build looks steady: fitness rising no faster than about 5 a week, and form not stuck deep in the red.</div>'}</div>`;
+}
 function renderPlan() {
   const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1), daysIn = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const keys = Array.from({ length: daysIn }, (_, i) => dayKey(new Date(now.getFullYear(), now.getMonth(), i + 1)));
@@ -409,13 +491,13 @@ function renderPlan() {
     <div class="card"><div class="ch"><span>Next session</span>${nx ? `<i>${esc(nxWhen)}</i>` : ''}</div>${nx ? `<div class="big" style="color:var(--accent)">${nx.info.min ? nx.info.min + '<small>min</small>' : esc(KIND[nx.info.kind === 'gym' ? 'gym' : nx.info.kind]?.name || '')}</div>
       ${nx.info.name !== (KIND[nx.info.kind] || {}).name ? `<div style="font-size:13px;margin-top:4px">${esc(nx.info.name)}</div>` : `<div style="font-size:13px;margin-top:4px">${nx.info.kind === 'run' ? 'Planned run day' : 'Planned ride day'}</div>`}${nx.info.ex ? `<div class="note">${nx.info.ex.length} exercises</div>` : ''}<a href="${nx.info.href}" style="display:inline-flex;margin-top:8px;background:var(--accent);color:#1a0d06;text-decoration:none;font-weight:700;padding:8px 12px;border-radius:10px">Open in RunLog</a>` : '<div class="empty">Nothing planned ahead.</div>'}</div></div>`;
   // weeks to race
-  const wks = []; for (let ws = nowWeek; ws <= raceWeek; ws = addDays(ws, 7)) wks.push(ws);
   const curPh = phaseOf(nowWeek);
-  html += `<div class="card" style="margin-top:12px"><div class="ch"><span>Weeks to race day</span><i>${wks.length} weeks</i></div>
-    <div class="weeks" id="weeks">${wks.map((ws, i) => { const ph = phaseOf(ws), min = acts.filter(a => a.kind === 'run' && a.t >= ws && a.t < addDays(ws, 7)).reduce((s, a) => s + a.min, 0);
-      return `<div class="wk${ws === nowWeek ? ' now' : ''}"><b>W${i + 1}</b>${shortDate(ws)}<s><u style="height:${Math.min(100, min / 300 * 100)}%;background:${ph.c}"></u></s>${ws <= nowWeek ? Math.round(min) + ' min' : '&nbsp;'}<br><em style="color:${ph.c}">${ws === raceWeek ? 'Race' : ph.n}</em></div>`; }).join('')}</div>
+  html += `<div class="card" style="margin-top:12px"><div class="ch"><span>Weeks to race day</span><i>${PLAN.length} weeks</i></div>
+    <div class="weeks" id="weeks">${PLAN.map(p => { const a = weekActual(p.ws), past = p.ws <= nowWeek, st = past ? weekStatus(p, a, p.ws)[0] : '';
+      return `<div class="wk${p.ws === nowWeek ? ' now' : ''}${st ? ' st-' + st : ''}"><b>W${p.idx + 1}</b>${shortDate(p.ws)}<s><i style="bottom:${(1 / 1.3 * 100).toFixed(1)}%"></i><u style="height:${past ? Math.min(100, a.load / (p.load * 1.3) * 100) : 0}%;background:${st ? STATUS_C[st] : p.ph.c}"></u></s>${past ? Math.round(a.load) : '–'} / ${p.load}<br><em style="color:${p.ph.c}">${p.race ? 'Race' : p.light ? 'Lighter' : p.ph.n}</em>${p.race ? '' : `<small>${p.km} km · long ${p.long}</small>`}</div>`; }).join('')}</div>
+    <div class="legend" style="margin-top:6px"><span><i style="background:#3ddc84"></i>Hit</span><span><i style="background:#7fd3f0"></i>On track</span><span><i style="background:#ffb38f"></i>Behind</span><span><i style="background:#ff8a8a"></i>Missed or too much</span><span><i style="background:#eef0f3;height:1px"></i>Target line</span></div>
     <div class="focus">Now: <b>${curPh.n}</b>. ${FOCUS[curPh.n]}</div>
-    <div class="src">Bars show running minutes each week. Phases are general guidance for a first marathon, counted back from race day, not a coach’s plan.</div></div>`;
+    <div class="src">Each box: load done / target load, with that week’s running and long-run targets. Phases and targets are general guidance for a first marathon, not a coach’s plan.</div></div>`;
   $('pPlan').innerHTML = html;
 }
 
@@ -458,6 +540,7 @@ function renderRace() {
   let html = `<div class="kicker">${esc(cfg.name)} · Sunday, September 12, 2027 · 7:00 am</div>
     <h1>${daysTo} days to Georgina. <em>${goal ? `The target is ${fmtDur(goal)}.` : pred ? `You’re on track for about ${fmtDur(pred.pred)}.` : 'Set a goal time below.'}</em></h1>
     <div class="sub">${goal ? `<span><b>${fmtPace(gp)} /${unit}</b> needed</span>` : ''}${pred ? `<span>Predicted <b>${fmtDur(pred.pred)}</b></span>` : ''}<span>Longest run (8 weeks) <b>${fmtDist(longest)} ${unit}</b></span></div>
+    ${thisWeekHtml()}
     <div class="card"><div class="racehead"><div><div class="ch"><span>Georgina Marathon</span></div><div class="big">${goal ? fmtDur(goal) : '–:–:–'}</div></div><i class="proto" style="font-style:normal">Fall 2027</i></div>
       <div class="facts"><span>42.2 km</span><span>Flat Lake Simcoe shoreline</span><span>6-hour cut-off</span><span>Aid every 2.5–3 km</span><span>Jacksons Point, ON</span></div>
       <label class="goal">Goal time <input id="goalIn" inputmode="numeric" placeholder="e.g. 4:15:00" value="${esc(cfg.goal)}" aria-label="Goal time, hours:minutes:seconds"> ${pred ? `<button type="button" id="usePred" style="all:unset;cursor:pointer;color:var(--accent);font-weight:600">Use prediction</button>` : ''}</label>
@@ -499,11 +582,13 @@ function renderRace() {
       <label>Resting HR<input id="sRhr" type="number" inputmode="numeric" min="30" max="110" value="${cfg.rhr}"></label>
       <label>Max HR<input id="sMax" type="number" inputmode="numeric" min="140" max="230" value="${cfg.maxHr}"></label>
       <label>Fitness target<input id="sTgt" type="number" inputmode="numeric" min="20" max="120" value="${cfg.ctlTarget}"></label></div>
-    <div class="note">Saved on this phone. Changes update every page.</div></div>`;
+    <div class="note">Saved on this phone. Changes update every page. Weekly targets started on ${shortDate(cfg.planStart)} from about ${cfg.base.load} load and ${cfg.base.km} km a week.</div>
+    <button type="button" id="resetPlan" style="all:unset;cursor:pointer;margin-top:8px;color:var(--accent);font-weight:600;min-height:36px;display:inline-flex;align-items:center">Restart weekly targets from this week</button></div>`;
   $('pRace').innerHTML = html; wireCharts($('pRace'));
   const commit = () => { renderAll(); };
   $('goalIn').onchange = e => { const v = e.target.value.trim(); cfg.goal = parseHMS(v) ? v : ''; saveCfg(); commit(); };
   if ($('usePred')) $('usePred').onclick = () => { cfg.goal = fmtDur(Math.ceil(pred.pred / 60) * 60); saveCfg(); commit(); };
+  $('resetPlan').onclick = e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to restart targets from your last 4 weeks'; return; } delete cfg.planStart; delete cfg.base; saveCfg(); location.reload(); };
   [['sRhr', 'rhr'], ['sMax', 'maxHr'], ['sTgt', 'ctlTarget']].forEach(([id, k]) => $(id).onchange = e => { const v = +e.target.value; if (v > 0) { cfg[k] = v; saveCfg(); location.reload(); } });
 }
 
