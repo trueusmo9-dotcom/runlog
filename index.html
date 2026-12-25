@@ -244,6 +244,8 @@
   .lv-set.done .lv-ok{background:var(--go);border-color:var(--go);color:#06210f}
   .lv-set.done input{border-color:#1f4d33;background:#0f2017}
   .lv-row{display:flex;justify-content:space-between;margin-top:6px}
+  .lv-pick{display:block;font-size:12px;color:var(--muted);margin:6px 0 8px}
+  .lv-pick select{display:block;width:100%;margin-top:4px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font:16px Inter}
   .lv-add{display:flex;gap:8px;margin:4px 0 10px}
   .lv-add input{flex:1;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font:16px Inter}
   .lv-add button{all:unset;cursor:pointer;padding:0 16px;border-radius:10px;background:var(--card2);border:1px solid var(--line);font:600 14px Inter}
@@ -579,7 +581,7 @@
   <div id="content"></div>
 
   <footer id="footer" hidden>
-    <span>Saved on this device only · v35<br>Maps &amp; city names © OpenStreetMap</span>
+    <span>Saved on this device only · v36<br>Maps &amp; city names © OpenStreetMap</span>
     <span>
       <button id="clearBtn" type="button">Clear all runs</button>
       <span class="confirm" id="confirm"><span>Delete all?</span><button class="danger" id="yesClear" type="button">Delete</button><button id="noClear" type="button">Cancel</button></span>
@@ -2751,7 +2753,18 @@
         <div class="lv-row"><button type="button" class="linkbtn" data-addset="${ei}">+ Add set</button>${e.sets.length > 1 ? `<button type="button" class="linkbtn danger-t" data-rmset="${ei}">Remove last set</button>` : ''}</div></div>
       </div>`;
     });
-    html += `<form class="lv-add" id="lvAdd"><input id="lvNew" list="exList3" placeholder="Add an exercise…" maxlength="50" autocomplete="off"><datalist id="exList3">${exOptions()}</datalist><button type="submit">Add</button></form>
+    const mine = new Map();
+    wo.library.forEach(l => mine.set(l.name.toLowerCase(), l.name));
+    wo.presets.forEach(pr => pr.ex.forEach(e => e.name && !mine.has(e.name.toLowerCase()) && mine.set(e.name.toLowerCase(), e.name)));
+    wo.log.forEach(lg => lg.ex.forEach(e => e.name && !mine.has(e.name.toLowerCase()) && mine.set(e.name.toLowerCase(), e.name)));
+    const mineList = [...mine.values()].sort((a, b) => a.localeCompare(b)), common = EX_SUGGEST.filter(x => !mine.has(x.toLowerCase()));
+    html += `<label class="lv-pick">Add from a list<select id="lvPick">
+        <option value="">Choose an exercise or workout…</option>
+        ${mineList.length ? `<optgroup label="Your exercises">${mineList.map(n => `<option value="e:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>` : ''}
+        ${wo.presets.length ? `<optgroup label="Add all exercises from a workout">${[...wo.presets].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(pr => `<option value="p:${pr.id}">${esc(pr.name)} (${pr.ex.length})</option>`).join('')}</optgroup>` : ''}
+        <optgroup label="Common exercises">${common.map(n => `<option value="e:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>
+      </select></label>
+      <form class="lv-add" id="lvAdd"><input id="lvNew" list="exList3" placeholder="…or type a new one" maxlength="50" autocomplete="off"><datalist id="exList3">${exOptions()}</datalist><button type="submit">Add</button></form>
       <button type="button" class="wide-btn primary" id="lvFinish">Finish workout</button>
       <button type="button" class="wide-btn" id="lvDiscard">Discard workout</button>`;
     $('content').innerHTML = html;
@@ -2801,10 +2814,24 @@
       if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Remove?'; b.classList.add('sure'); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = '✕'; b.classList.remove('sure'); } }, 2500); return; }
       L.ex.splice(+b.dataset.rmex, 1); saveLive(); render();
     });
-    $('lvAdd').onsubmit = ev => {
-      ev.preventDefault(); const n = $('lvNew').value.trim(); if (!n) return;
+    const addEx = n => {
       const last = lastFor(n), ls = last && last.sets[last.sets.length - 1];
       L.ex.push({ name: n, target: '', sets: [{ w: ls && ls.w !== '' ? +fmtWeight(ls).split(' ')[0] : '', wu: U, reps: '', done: false }] });
+    };
+    $('lvAdd').onsubmit = ev => {
+      ev.preventDefault(); const n = $('lvNew').value.trim(); if (!n) return;
+      addEx(n); saveLive(); render(); window.scrollTo(0, document.body.scrollHeight);
+    };
+    $('lvPick').onchange = ev => {
+      const v = ev.target.value; if (!v) return;
+      if (v.startsWith('e:')) addEx(v.slice(2));
+      else {
+        const pr = presetById(v.slice(2)); if (!pr) return;
+        pr.ex.forEach(ex => L.ex.push({ name: ex.name, target: ex.reps, rest: ex.rest == null || ex.rest === '' ? null : +ex.rest,
+          sets: Array.from({ length: Math.max(1, +ex.sets || 1) }, () => ({ w: ex.w === '' || ex.w == null ? '' : +fmtWeight(ex).split(' ')[0], wu: wUnit(), reps: '', done: false })) }));
+        if (L.name === 'Workout') L.name = pr.name;
+        showMsg(`Added ${pr.ex.length} exercises from ${esc(pr.name)}.`);
+      }
       saveLive(); render(); window.scrollTo(0, document.body.scrollHeight);
     };
     $('lvFinish').onclick = () => {
