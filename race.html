@@ -23,9 +23,13 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/
 .top b{font:700 20px/1 var(--num);letter-spacing:.5px;text-transform:uppercase}
 .top b span{color:var(--accent)}
 .proto{font:600 10.5px Inter;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:3px 8px}
-.pages{position:fixed;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
-.pages::-webkit-scrollbar{display:none}
-.page{flex:0 0 100%;width:100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(62px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom))}
+.pages{position:fixed;inset:0}
+.page{position:absolute;inset:0;display:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:calc(62px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom))}
+.page.on{display:block;animation:pin .22s ease}
+.page.on.fromL{animation-name:pinL}
+@keyframes pin{from{opacity:0;transform:translateX(24px)}}
+@keyframes pinL{from{opacity:0;transform:translateX(-24px)}}
+.swipehint{text-align:center;font-size:11.5px;color:var(--muted);margin:4px 0 0}
 .inner{max-width:640px;margin:0 auto}
 .kicker{font-size:12px;color:var(--muted);margin-bottom:6px}
 h1{font:700 34px/1.05 var(--num);margin:0;letter-spacing:.2px}
@@ -193,7 +197,10 @@ const LS = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } 
 const runs = (LS('runlog.v1') || []).filter(r => r && isFinite(r.start));
 const rides = (LS('runlog.rides') || []).filter(r => r && isFinite(r.start));
 const wo = Object.assign({ presets: [], days: {}, library: [], log: [] }, LS('runlog.workouts') || {});
-const ivs = (LS('runlog.intervals') || { list: [] }).list || [];
+['presets', 'library', 'log'].forEach(k => { if (!Array.isArray(wo[k])) wo[k] = []; });
+if (!wo.days || typeof wo.days !== 'object') wo.days = {};
+wo.log = wo.log.filter(l => l && isFinite(l.start));
+const ivs = ((LS('runlog.intervals') || {}).list || []).filter(Boolean);
 const health = LS('runlog.health');
 const unit = (() => { try { return localStorage.getItem('runlog.unit') === 'mi' ? 'mi' : 'km'; } catch { return 'km'; } })();
 const wUnit = (() => { try { return localStorage.getItem('runlog.wunit') === 'kg' ? 'kg' : 'lb'; } catch { return 'lb'; } })();
@@ -352,7 +359,7 @@ function renderFitness() {
 const runsOn = k => runs.filter(r => dayKey(r.start) === k), ridesOn = k => rides.filter(r => dayKey(r.start) === k), gymOn = k => (wo.log || []).filter(l => dayKey(l.start) === k);
 const presetById = id => wo.presets.find(p => p.id === id), ivById = id => ivs.find(v => v.id === id);
 function planInfo(x) {
-  if (!x || x === 'rest') return null;
+  if (typeof x !== 'string' || !x || x === 'rest') return null;
   if (x === 'run' || x === 'bike' || x === 'swim') return { name: { run: 'Run', bike: 'Bike', swim: 'Swim' }[x], kind: x, href: x === 'run' ? 'index.html' : 'index.html#bike' };
   if (x.startsWith('i:')) { const v = ivById(x.slice(2)); return v ? { name: v.name, kind: v.sport, min: Math.round((v.warm || []).concat(...Array(+v.times || 1).fill(v.main || []), v.cool || []).reduce((s, g) => s + (g.sec || 0), 0) / 60), href: v.sport === 'bike' ? 'index.html#bike-intervals' : 'index.html#intervals' } : null; }
   const p = presetById(x); return p ? { name: p.name, kind: 'gym', href: 'index.html#workout', ex: p.ex } : null;
@@ -410,7 +417,6 @@ function renderPlan() {
     <div class="focus">Now: <b>${curPh.n}</b>. ${FOCUS[curPh.n]}</div>
     <div class="src">Bars show running minutes each week. Phases are general guidance for a first marathon, counted back from race day, not a coach’s plan.</div></div>`;
   $('pPlan').innerHTML = html;
-  const cur = document.querySelector('.wk.now'), wb = $('weeks'); if (cur) wb.scrollLeft = Math.max(0, cur.getBoundingClientRect().left - wb.getBoundingClientRect().left + wb.scrollLeft - 8);
 }
 
 /* ---------- best efforts and race prediction ---------- */
@@ -629,19 +635,38 @@ function renderData() {
   $('pData').innerHTML = html;
 }
 
-/* ---------- paging ---------- */
+/* ---------- paging: one page shown at a time; tap the bar or swipe left/right ---------- */
 const order = ['fitness', 'plan', 'race', 'strength', 'data'], pages = $('pages');
-const go = (id, smooth) => { const i = order.indexOf(id); if (i < 0) return; pages.scrollTo({ left: i * pages.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); };
-const mark = id => { document.querySelectorAll('.nav button').forEach(b => b.setAttribute('aria-current', b.dataset.p === id)); if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id); };
-document.querySelectorAll('.nav button').forEach(b => b.onclick = () => go(b.dataset.p, true));
-let st; pages.addEventListener('scroll', () => { clearTimeout(st); st = setTimeout(() => mark(order[Math.round(pages.scrollLeft / pages.clientWidth)] || 'fitness'), 60); }, { passive: true });
-addEventListener('resize', () => go(location.hash.slice(1) || 'fitness'));
-addEventListener('keydown', e => { if (e.target.closest('input')) return; const i = order.indexOf(location.hash.slice(1) || 'fitness'); if (e.key === 'ArrowRight' && i < 4) go(order[i + 1], true); if (e.key === 'ArrowLeft' && i > 0) go(order[i - 1], true); });
+let curId = null;
+function show(id) {
+  if (!order.includes(id)) id = 'race';
+  const back = curId && order.indexOf(id) < order.indexOf(curId);
+  order.forEach(p => { const el = $(p); el.classList.toggle('on', p === id); el.classList.toggle('fromL', p === id && back); });
+  document.querySelectorAll('.nav button').forEach(b => b.setAttribute('aria-current', b.dataset.p === id));
+  if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
+  curId = id;
+  if (id === 'plan') { const cur = document.querySelector('.wk.now'), wb = $('weeks'); if (cur && wb) wb.scrollLeft = Math.max(0, cur.getBoundingClientRect().left - wb.getBoundingClientRect().left + wb.scrollLeft - 8); }
+}
+const step = d => { const i = order.indexOf(curId) + d; if (i >= 0 && i < order.length) show(order[i]); };
+document.querySelectorAll('.nav button').forEach(b => b.onclick = () => show(b.dataset.p));
+let tx = null, ty = 0;
+pages.addEventListener('touchstart', e => { tx = e.target.closest('.weeks, .chart, input') ? null : e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+pages.addEventListener('touchend', e => {
+  if (tx == null) return;
+  const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; tx = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6) step(dx < 0 ? 1 : -1);
+}, { passive: true });
+addEventListener('keydown', e => { if (e.target.closest('input')) return; if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); });
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h !== curId && order.includes(h)) show(h); });
+show(order.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'race');
 
-function renderAll() { renderFitness(); renderPlan(); renderRace(); renderStrength(); renderData(); }
+// each page draws on its own, so a problem with one never blanks the others
+function safe(fn, id) {
+  try { fn(); }
+  catch (err) { $(id).innerHTML = `<h1>This page couldn’t load.</h1><div class="card">Something in your saved data tripped it up: <b>${esc(err.message || err)}</b>. Send Claude a screenshot of this and it can be fixed.</div>`; }
+}
+function renderAll() { safe(renderFitness, 'pFitness'); safe(renderPlan, 'pPlan'); safe(renderRace, 'pRace'); safe(renderStrength, 'pStrength'); safe(renderData, 'pData'); }
 renderAll();
-const startId = order.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'race';
-requestAnimationFrame(() => { go(startId); mark(startId); });
 }
 </script>
 </body>
