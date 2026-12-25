@@ -327,6 +327,11 @@
   .il-ctrl button.go{background:var(--accent);border-color:var(--accent);color:#1a0d06}
   .il-ctrl button.off{opacity:.45}
   body.in-ilive .sports, body.in-ilive .tabs{display:none!important}
+  .racelink{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,#2a1a12,#171a1f);border:1px solid #5a3220;color:var(--text);text-decoration:none}
+  .racelink b{display:block;font:600 15px Inter}
+  .racelink small{display:block;font-size:12px;color:var(--muted)}
+  .racelink em{font:700 30px/1 var(--num);font-style:normal;color:var(--accent);text-align:right}
+  .racelink em small{font:500 11px Inter;color:var(--muted)}
   .runacts{display:grid;grid-template-columns:1.3fr 1fr;gap:8px;margin-bottom:2px}
   .runacts .wide-btn{margin:0 0 4px}
   .seg.rtype{margin:0 0 12px}
@@ -581,7 +586,7 @@
   <div id="content"></div>
 
   <footer id="footer" hidden>
-    <span>Saved on this device only · v36<br>Maps &amp; city names © OpenStreetMap</span>
+    <span>Saved on this device only · v37<br>Maps &amp; city names © OpenStreetMap</span>
     <span>
       <button id="clearBtn" type="button">Clear all runs</button>
       <span class="confirm" id="confirm"><span>Delete all?</span><button class="danger" id="yesClear" type="button">Delete</button><button id="noClear" type="button">Cancel</button></span>
@@ -3600,7 +3605,8 @@
     }
     const runs = [...state.runs].sort((a, b) => b.start - a.start);
     $('footer').hidden = !runs.length;
-    const actions = (state.runForm && state.runForm.mode === 'new' ? runFormHtml(state.runForm) : `<div class="runacts">
+    const raceDays = Math.max(0, Math.round((new Date(2027, 8, 12).getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000));
+    const actions = `<a class="racelink" href="race.html"><span><b>Georgina Marathon</b><small>Sun, Sep 12, 2027 · marathon dashboard (prototype)</small></span><em>${raceDays}<small>days</small></em></a>` + (state.runForm && state.runForm.mode === 'new' ? runFormHtml(state.runForm) : `<div class="runacts">
         <button type="button" class="wide-btn primary" id="tmStart">${state.trun ? '● Treadmill run in progress ›' : '▶ Start treadmill run'}</button>
         <button type="button" class="wide-btn" id="logRun">+ Log a run</button></div>`);
     const wireActions = () => {

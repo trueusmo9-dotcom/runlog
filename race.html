@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0e1013">
+<title>RunLog · Marathon prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e1013;--card:#171a1f;--card2:#1e2229;--line:#2a2f37;--text:#eef0f3;--muted:#8a919c;--accent:#ff6b35;--accent2:#ffb38f;--go:#3ddc84;--cyan:#7fd3f0;--violet:#c3a6ff;--num:"Barlow Condensed",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.45 Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:linear-gradient(var(--bg) 70%,rgba(14,16,19,0))}
+.top a{color:var(--accent);text-decoration:none;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:2px;min-height:36px}
+.top b{font:700 20px/1 var(--num);letter-spacing:.5px;text-transform:uppercase}
+.top b span{color:var(--accent)}
+.proto{font:600 10.5px Inter;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:3px 8px}
+.pages{position:fixed;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.pages::-webkit-scrollbar{display:none}
+.page{flex:0 0 100%;width:100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(62px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom))}
+.inner{max-width:640px;margin:0 auto}
+.kicker{font-size:12px;color:var(--muted);margin-bottom:6px}
+h1{font:700 34px/1.05 var(--num);margin:0;letter-spacing:.2px}
+h1 em{font-style:normal;color:var(--accent2)}
+.sub{color:var(--muted);font-size:13px;margin:8px 0 14px;display:flex;flex-wrap:wrap;gap:4px 14px}
+.sub b{color:var(--text);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.ch span{font:600 12px Inter;color:var(--muted)}
+.ch i{font-style:normal;font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:2px 8px}
+.big{font:700 38px/1 var(--num)}
+.big small{font:500 14px Inter;color:var(--muted);margin-left:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.two .card{margin-bottom:0}
+@media(max-width:560px){.two{grid-template-columns:minmax(0,1fr)}}
+.src{font-size:11px;color:var(--muted);margin-top:8px}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin:4px 0 6px}
+.legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.ax{fill:#8a919c;font:10px Inter,sans-serif}
+.gl{stroke:#2a2f37;stroke-width:1}
+.tip{position:absolute;top:0;pointer-events:none;background:#0e1013;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12px;white-space:nowrap;transform:translateX(-50%)}
+.tip b{font:600 14px var(--num)}
+.empty{color:var(--muted);font-size:13px;padding:10px 0}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(5,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(14,16,19,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line)}
+.nav button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;min-height:44px;color:var(--muted);font:600 11px Inter;border-radius:10px;-webkit-tap-highlight-color:transparent}
+.nav button svg{width:22px;height:22px}
+.nav button[aria-current=true]{color:var(--accent)}
+.nav button:focus-visible{outline:2px solid var(--accent)}
+</style>
+
+<header class="top">
+  <a href="index.html" id="back"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>RunLog</a>
+  <b>Run<span>Log</span> race</b>
+  <span class="proto">Prototype</span>
+</header>
+
+<main class="pages" id="pages">
+  <section class="page" id="fitness" aria-label="Fitness"><div class="inner" id="pFitness"></div></section>
+  <section class="page" id="plan" aria-label="Plan"><div class="inner" id="pPlan"></div></section>
+  <section class="page" id="race" aria-label="Race goal"><div class="inner" id="pRace"></div></section>
+  <section class="page" id="strength" aria-label="Strength"><div class="inner" id="pStrength"></div></section>
+  <section class="page" id="data" aria-label="Data"><div class="inner" id="pData"></div></section>
+</main>
+
+<style>
+/* fitness page */
+.ring{display:flex;align-items:center;gap:14px}
+.ring svg{flex:none}
+.rl{display:grid;gap:4px;font-size:13px;flex:1}
+.rl div{display:grid;grid-template-columns:12px 1fr auto;gap:6px;align-items:center}
+.rl i{width:9px;height:9px;border-radius:50%}
+.rl b{font:600 15px var(--num)}
+.sess{display:grid;gap:0}
+.srow{display:grid;grid-template-columns:52px 1fr auto auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13px;color:inherit;text-decoration:none}
+.srow:first-child{border-top:0}
+.srow small{color:var(--muted);display:block;font-size:11.5px}
+.srow .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.srow .v{font:600 16px var(--num);text-align:right}
+.srow .ld{font:600 12px Inter;color:var(--accent2);min-width:34px;text-align:right}
+/* plan page */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px}
+.cal .h{font:600 10.5px Inter;color:var(--muted);text-align:center}
+.cal .d{aspect-ratio:1;border-radius:8px;background:var(--card2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 13px var(--num);color:var(--muted);position:relative}
+.cal .d.today{outline:2px solid var(--accent);color:var(--text)}
+.cal .d.pl{border:1.5px solid #5a3220;color:var(--text)}
+.cal .d.dn{background:#12291c;border-color:#1f4d33;color:var(--go)}
+.cal .d.miss{border-color:#5a2a2a}
+.cal .d i{width:5px;height:5px;border-radius:50%;background:var(--cyan)}
+.cal .d.dn i{background:var(--go)}
+.bars2{display:grid;gap:6px;margin-top:8px;font-size:12px;color:var(--muted)}
+.bars2 div{display:grid;grid-template-columns:64px 1fr 64px;gap:8px;align-items:center}
+.bars2 s{display:block;height:8px;border-radius:4px;background:var(--card2);position:relative;overflow:hidden;text-decoration:none}
+.bars2 s u{position:absolute;inset:0 auto 0 0;border-radius:4px;text-decoration:none}
+.bars2 b{color:var(--text);font-weight:600;text-align:right}
+.next{display:flex;align-items:center;gap:12px}
+.next .big{color:var(--accent)}
+.next a{margin-left:auto;background:var(--accent);color:#1a0d06;text-decoration:none;font-weight:700;padding:10px 14px;border-radius:12px;min-height:44px;display:inline-flex;align-items:center}
+.weeks{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 6px;margin:0 -2px}
+.wk{flex:0 0 64px;scroll-snap-align:center;border-radius:10px;background:var(--card2);padding:6px;border:1.5px solid transparent;font-size:10.5px;color:var(--muted)}
+.wk.now{border-color:var(--accent);color:var(--text)}
+.wk b{display:block;font:700 13px var(--num);color:var(--text)}
+.wk s{display:block;height:28px;margin:4px 0;border-radius:4px;background:#262b33;position:relative;overflow:hidden;text-decoration:none}
+.wk s u{position:absolute;left:0;right:0;bottom:0;text-decoration:none;border-radius:4px}
+.wk em{font-style:normal;font-weight:600}
+.focus{font-size:13.5px;margin-top:6px}
+.focus b{color:var(--accent2)}
+</style>
+
+<style>
+/* race page */
+.racehead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.racehead .big{font-size:44px}
+.facts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.facts span{font-size:11.5px;color:var(--muted);background:var(--card2);border-radius:20px;padding:3px 9px}
+.goal{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.goal input{width:132px;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--text);font:600 16px Inter;text-align:center}
+.goal input:focus-visible{outline:2px solid var(--accent)}
+.pace{display:grid;gap:8px;margin-top:10px}
+.pace div{display:grid;grid-template-columns:78px 1fr 70px;gap:8px;align-items:center;font-size:12.5px;color:var(--muted)}
+.pace s{display:block;height:10px;border-radius:5px;background:var(--card2);position:relative;text-decoration:none}
+.pace s u{position:absolute;left:0;top:0;bottom:0;border-radius:5px;text-decoration:none}
+.pace b{color:var(--text);text-align:right;font:600 15px var(--num)}
+.gap{margin-top:10px;font-size:14px}
+.gap b{color:var(--accent2)}
+.tl{position:relative;margin:10px 0 4px}
+.tl .row{display:flex;height:30px;border-radius:8px;overflow:hidden;gap:2px}
+.tl .row div{display:flex;align-items:center;justify-content:center;font:600 10.5px Inter;color:#1a0d06;overflow:hidden;white-space:nowrap}
+.tl .ticks{position:relative;height:16px;margin-top:4px}
+.tl .ticks span{position:absolute;transform:translateX(-50%);font-size:10px;color:var(--muted)}
+.tl .flag{position:absolute;top:-6px;bottom:18px;width:2px;background:var(--text)}
+.tl .flag.today{left:0}
+.zones{display:grid;gap:6px;margin-top:6px}
+.zones div{display:grid;grid-template-columns:88px 1fr 78px;gap:8px;align-items:center;font-size:12.5px}
+.zones div small{color:var(--muted);display:block;font-size:11px}
+.zones s{display:block;height:10px;border-radius:5px;text-decoration:none}
+.zones b{font:600 15px var(--num);text-align:right}
+.set{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.set label{font-size:11.5px;color:var(--muted)}
+.set input{display:block;width:100%;margin-top:4px;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--text);font:600 16px Inter;text-align:center}
+/* strength page */
+.bodies{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}
+.bodies figure{margin:0;text-align:center}
+.bodies figcaption{font-size:11px;color:var(--muted)}
+.bodies svg{width:100%;height:auto;max-height:300px}
+.bodies svg .m{cursor:pointer;stroke:#0e1013;stroke-width:1.2}
+.bodies svg .m.sel{stroke:#fff;stroke-width:2}
+.mtip{min-height:22px;text-align:center;font-size:13px;margin-top:4px}
+.mtip b{color:var(--accent2)}
+.mlist{display:grid;gap:5px;margin-top:8px}
+.mlist div{display:grid;grid-template-columns:96px 1fr 34px;gap:8px;align-items:center;font-size:12.5px}
+.mlist s{display:block;height:8px;border-radius:4px;text-decoration:none}
+.mlist b{font:600 14px var(--num);text-align:right}
+.lift{display:grid;gap:4px;font-size:13px;margin-top:6px}
+.lift div{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:5px}
+.lift div:first-child{border-top:0}
+.lift span:last-child{color:var(--muted)}
+/* data page */
+.srcs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.srcc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
+.srcc .t{display:flex;align-items:center;gap:8px;font:600 13px Inter}
+.srcc .t i{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;color:#fff;flex:none}
+.srcc .big{font-size:30px;margin-top:8px}
+.srcc small{display:block;font-size:11.5px;color:var(--muted)}
+.cov{display:grid;gap:6px;margin-top:6px}
+.cov div{display:grid;grid-template-columns:110px 1fr 46px;gap:8px;align-items:center;font-size:12.5px}
+.cov s{display:block;height:8px;border-radius:4px;background:var(--accent);text-decoration:none}
+.cov b{font:600 14px var(--num);text-align:right}
+</style>
+
+<nav class="nav" id="nav" aria-label="Prototype pages">
+  <button type="button" data-p="fitness"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 5-7 4 4"/></svg>Fitness</button>
+  <button type="button" data-p="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Plan</button>
+  <button type="button" data-p="race"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Race</button>
+  <button type="button" data-p="strength"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M4 9v6M20 9v6M6.5 12h11"/></svg>Strength</button>
+  <button type="button" data-p="data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>Data</button>
+</nav>
+
+<script>
+{
+/* ---------- data from RunLog (same device, same storage) ---------- */
+const LS = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+const runs = (LS('runlog.v1') || []).filter(r => r && isFinite(r.start));
+const rides = (LS('runlog.rides') || []).filter(r => r && isFinite(r.start));
+const wo = Object.assign({ presets: [], days: {}, library: [], log: [] }, LS('runlog.workouts') || {});
+const ivs = (LS('runlog.intervals') || { list: [] }).list || [];
+const health = LS('runlog.health');
+const unit = (() => { try { return localStorage.getItem('runlog.unit') === 'mi' ? 'mi' : 'km'; } catch { return 'km'; } })();
+const wUnit = (() => { try { return localStorage.getItem('runlog.wunit') === 'kg' ? 'kg' : 'lb'; } catch { return 'lb'; } })();
+const UM = unit === 'km' ? 1000 : 1609.344;
+const RACE_KEY = 'runlog.race';
+const cfg = Object.assign({ name: 'Georgina Marathon', date: '2027-09-12T07:00:00', dist: 42195, goal: '', rhr: 65, maxHr: 0, ctlTarget: 55 }, LS(RACE_KEY) || {});
+if (!cfg.maxHr) { const m = parseInt((() => { try { return localStorage.getItem('runlog.maxhr'); } catch { return ''; } })(), 10); cfg.maxHr = m >= 140 && m <= 230 ? m : 190; }
+const saveCfg = () => { try { localStorage.setItem(RACE_KEY, JSON.stringify(cfg)); } catch {} };
+saveCfg();
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DAY = 86400000;
+const dayKey = d => { d = new Date(d); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const midnight = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const weekStart = t => { const d = new Date(midnight(t)); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+const addDays = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };
+const today = midnight(Date.now()), todayK = dayKey(today);
+const fmtDur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+const fmtPace = secPerM => { if (!isFinite(secPerM) || secPerM <= 0) return '–'; const p = secPerM * UM; return `${Math.floor(p / 60)}:${String(Math.round(p % 60)).padStart(2, '0')}`; };
+const fmtDist = m => (m / UM).toFixed(1);
+const shortDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const parseHMS = t => { const p = String(t || '').trim().split(':').map(Number); if (!p.length || p.some(n => !isFinite(n))) return 0; return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 3600 + p[1] * 60 : 0; };
+const raceT = new Date(cfg.date).getTime(), raceDay = midnight(raceT);
+const daysTo = Math.max(0, Math.round((raceDay - today) / DAY));
+
+/* ---------- training load: heart-rate based (TRIMP scaled so 1 hour at threshold = 100) ---------- */
+const ONE_HOUR_THRESHOLD = 60 * 0.85 * 0.64 * Math.exp(1.92 * 0.85);
+function trimpLoad(min, hr, fallbackX) {
+  let x = hr && hr > cfg.rhr + 5 ? (hr - cfg.rhr) / (cfg.maxHr - cfg.rhr) : fallbackX;
+  x = Math.max(0, Math.min(1.1, x));
+  return min * x * 0.64 * Math.exp(1.92 * x) / ONE_HOUR_THRESHOLD * 100;
+}
+const acts = [];
+runs.forEach(r => acts.push({ kind: 'run', t: r.start, min: (r.duration || 0) / 60, dist: r.distance || 0, hr: r.hr || 0, est: !r.hr, load: trimpLoad((r.duration || 0) / 60, r.hr, 0.7), label: r.name || (r.indoor ? 'Treadmill run' : 'Run'), href: `index.html#run-${r.id}` }));
+rides.forEach(r => acts.push({ kind: 'bike', t: r.start, min: (r.duration || 0) / 60, dist: r.indoor ? 0 : r.distance || 0, hr: r.hr || 0, est: !r.hr, load: trimpLoad((r.duration || 0) / 60, r.hr, 0.6), label: r.indoor ? 'Indoor ride' : 'Ride', href: `index.html#ride-${r.id}` }));
+(wo.log || []).forEach(l => { const min = Math.min(150, Math.max(0, ((l.end || l.start) - l.start) / 60000)); acts.push({ kind: 'gym', t: l.start, min, dist: 0, hr: 0, est: true, load: min / 60 * 35, label: l.name || 'Workout', href: 'index.html#workout' }); });
+acts.sort((a, b) => a.t - b.t);
+const KIND = { run: { name: 'Run', c: '#ff6b35' }, bike: { name: 'Ride', c: '#7fd3f0' }, gym: { name: 'Strength', c: '#c3a6ff' }, swim: { name: 'Swim', c: '#9db4ff' } };
+
+// daily load, then fitness (42-day), fatigue (7-day) and form (yesterday's fitness minus fatigue)
+const first = acts.length ? Math.max(midnight(acts[0].t), addDays(today, -400)) : addDays(today, -60);
+const daily = new Map(); acts.forEach(a => { const k = dayKey(a.t); daily.set(k, (daily.get(k) || 0) + a.load); });
+const series = []; let ctl = 0, atl = 0;
+for (let t = first; t <= today; t = addDays(t, 1)) {
+  const tsb = ctl - atl, L = daily.get(dayKey(t)) || 0;
+  ctl += (L - ctl) / 42; atl += (L - atl) / 7;
+  series.push({ t, ctl, atl, tsb, load: L });
+}
+const nowS = series[series.length - 1], ago14 = series[Math.max(0, series.length - 15)];
+const peak = series.slice(-90).reduce((m, s) => s.ctl > m.ctl ? s : m, series[0]);
+
+/* ---------- small chart helpers ---------- */
+const CH = {};
+function lineChart(key, lines, o) {
+  const W = 340, H = o.h || 150, L = 30, R = 8, T = 10, B = 20;
+  const all = lines.flatMap(l => l.pts);
+  if (all.length < 2) return `<div class="empty">${o.empty || 'Not enough data yet.'}</div>`;
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]).concat(o.yExtra || []);
+  const x0 = o.x0 ?? Math.min(...xs), x1 = o.x1 ?? Math.max(...xs);
+  let y0 = Math.min(...ys), y1 = Math.max(...ys); const pad = (y1 - y0) * .12 || 5; y0 = o.y0 ?? Math.floor(y0 - pad); y1 = Math.ceil(y1 + pad);
+  const sx = x => L + (x - x0) / ((x1 - x0) || 1) * (W - L - R), sy = y => H - B - (y - y0) / ((y1 - y0) || 1) * (H - T - B);
+  const ticks = [y0, (y0 + y1) / 2, y1].map(v => Math.round(v));
+  let s = ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${sy(v).toFixed(1)}" y2="${sy(v).toFixed(1)}" class="gl"/><text x="${L - 5}" y="${(sy(v) + 3.5).toFixed(1)}" text-anchor="end" class="ax">${v}</text>`).join('');
+  if (o.zero && y0 < 0 && y1 > 0) s += `<line x1="${L}" x2="${W - R}" y1="${sy(0)}" y2="${sy(0)}" stroke="#4a4f5a" stroke-dasharray="3 3"/>`;
+  (o.xt || []).forEach(([x, lab]) => { const px = sx(x), a = px > W - R - 18 ? 'end' : px < L + 18 ? 'start' : 'middle'; s += `<text x="${px.toFixed(1)}" y="${H - 5}" text-anchor="${a}" class="ax">${esc(lab)}</text>`; });
+  lines.forEach(l => {
+    if (l.pts.length < 2) return;
+    const d = l.pts.map((p, i) => (i ? 'L' : 'M') + sx(p[0]).toFixed(1) + ' ' + sy(p[1]).toFixed(1)).join('');
+    s += `<path d="${d}" fill="none" stroke="${l.c}" stroke-width="${l.w || 2}" stroke-linejoin="round" stroke-linecap="round"${l.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
+    if (l.label) { const p = l.pts[l.pts.length - 1]; s += `<circle cx="${sx(p[0]).toFixed(1)}" cy="${sy(p[1]).toFixed(1)}" r="3.5" fill="${l.c}" stroke="#171a1f" stroke-width="2"/>`; }
+  });
+  (o.marks || []).forEach(m => { s += `<circle cx="${sx(m[0]).toFixed(1)}" cy="${sy(m[1]).toFixed(1)}" r="5" fill="none" stroke="${m[2]}" stroke-width="2"/><text x="${(sx(m[0]) - 7).toFixed(1)}" y="${(sy(m[1]) - 8).toFixed(1)}" text-anchor="end" class="ax" style="fill:${m[2]}">${esc(m[3])}</text>`; });
+  CH[key] = { lines: lines.filter(l => !l.noTip), sx, sy, W, H, T, B, fmt: o.tip };
+  return `<div class="chart" data-ch="${key}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || '')}">${s}<line class="cur" y1="${T}" y2="${H - B}" stroke="#8a919c" style="display:none"/><rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/></svg><div class="tip" hidden></div></div>`;
+}
+function barChart(key, bars, o) {
+  const W = 340, H = o.h || 120, L = 30, R = 6, T = 8, B = 20, n = bars.length;
+  const max = Math.max(1, ...bars.map(b => b.v)), slot = (W - L - R) / n, bw = Math.min(18, slot - 3);
+  const sy = v => H - B - v / max * (H - T - B);
+  let s = [0, max / 2, max].map(v => `<line x1="${L}" x2="${W - R}" y1="${sy(v).toFixed(1)}" y2="${sy(v).toFixed(1)}" class="gl"/><text x="${L - 5}" y="${(sy(v) + 3.5).toFixed(1)}" text-anchor="end" class="ax">${o.yf ? o.yf(v) : Math.round(v)}</text>`).join('');
+  bars.forEach((b, i) => {
+    const x = L + slot * i + (slot - bw) / 2, y = sy(b.v), h = H - B - y;
+    if (b.v > 0) s += `<path d="M${x.toFixed(1)} ${H - B}V${(y + Math.min(3, h)).toFixed(1)}q0 -3 3 -3h${(bw - 6).toFixed(1)}q3 0 3 3V${H - B}Z" fill="${b.c || o.c}"${b.dim ? ' opacity=".55"' : ''}/>`;
+    if (b.lab) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" class="ax">${esc(b.lab)}</text>`;
+  });
+  CH[key] = { bars, sx: i => L + slot * i + slot / 2, W, H, T, B, fmt: o.tip, n };
+  return `<div class="chart" data-ch="${key}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || '')}">${s}<line class="cur" y1="${T}" y2="${H - B}" stroke="#8a919c" style="display:none"/><rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/></svg><div class="tip" hidden></div></div>`;
+}
+function wireCharts(root) {
+  root.querySelectorAll('[data-ch]').forEach(el => {
+    const c = CH[el.dataset.ch]; if (!c) return;
+    const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), cur = el.querySelector('.cur');
+    const show = e => {
+      const r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * c.W;
+      let html = '', x;
+      if (c.bars) { const i = Math.max(0, Math.min(c.n - 1, Math.round((vx - c.sx(0)) / ((c.sx(1) || c.sx(0) + 1) - c.sx(0))))); x = c.sx(i); html = c.fmt(c.bars[i]); }
+      else {
+        const base = c.lines[0].pts; let bi = 0, bd = Infinity; base.forEach((p, i) => { const d = Math.abs(c.sx(p[0]) - vx); if (d < bd) { bd = d; bi = i; } });
+        x = c.sx(base[bi][0]); html = c.fmt(base[bi][0], c.lines.map(l => { let best = null, d0 = Infinity; l.pts.forEach(p => { const d = Math.abs(p[0] - base[bi][0]); if (d < d0) { d0 = d; best = p; } }); return best; }));
+      }
+      cur.style.display = ''; cur.setAttribute('x1', x); cur.setAttribute('x2', x);
+      tip.hidden = false; tip.innerHTML = html;
+      const px = x / c.W * r.width, w = tip.offsetWidth; tip.style.left = Math.max(w / 2, Math.min(r.width - w / 2, px)) + 'px'; tip.style.top = '-30px';
+    };
+    svg.addEventListener('pointerdown', show); svg.addEventListener('pointermove', show);
+    svg.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') { cur.style.display = 'none'; tip.hidden = true; } });
+  });
+}
+document.addEventListener('pointerdown', e => { document.querySelectorAll('[data-ch]').forEach(el => { if (!el.contains(e.target)) { el.querySelector('.tip').hidden = true; el.querySelector('.cur').style.display = 'none'; } }); });
+
+/* ---------- page 1: fitness ---------- */
+function renderFitness() {
+  const c = Math.round(nowS.ctl), d = nowS.ctl - ago14.ctl, f = nowS.tsb;
+  const trend = d > 2 ? 'building' : d < -2 ? 'dropping' : 'holding';
+  const form = f > 5 ? `Form is fresh at +${f.toFixed(1)}.` : f < -10 ? `Form is tired at ${f.toFixed(1)}.` : `Form is balanced at ${f >= 0 ? '+' : ''}${f.toFixed(1)}.`;
+  const last14 = acts.filter(a => a.t >= addDays(today, -13));
+  const wkStart = weekStart(today), thisWeekDist = acts.filter(a => a.kind === 'run' && a.t >= wkStart).reduce((s, a) => s + a.dist, 0);
+  const s120 = series.slice(-120), xt = [];
+  for (let i = 0; i < s120.length; i += Math.ceil(s120.length / 4)) xt.push([s120[i].t, shortDate(s120[i].t)]);
+  let html = `<div class="kicker">Last 14 days · ${shortDate(addDays(today, -13))} to ${shortDate(today)}</div>
+    <h1>Fitness is ${trend} at ${c}. <em>${form}</em></h1>
+    <div class="sub"><span><b>${last14.length}</b> sessions in 14 days</span><span>Peak fitness <b>${peak.ctl.toFixed(1)}</b> on ${shortDate(peak.t)}</span><span><b>${fmtDist(thisWeekDist)} ${unit}</b> run this week</span></div>
+    <div class="card"><div class="ch"><span>Fitness, fatigue and form</span><i>last 120 days</i></div>
+      <div class="big">${nowS.ctl.toFixed(1)}<small>fitness</small></div>
+      <div class="legend"><span><i style="background:#ff6b35"></i>Fitness (6-week load)</span><span><i style="background:#7fd3f0"></i>Fatigue (7-day load)</span><span><i style="background:#c3a6ff"></i>Form</span></div>
+      ${lineChart('ff', [{ pts: s120.map(s => [s.t, s.ctl]), c: '#ff6b35', w: 2.5, label: 1 }, { pts: s120.map(s => [s.t, s.atl]), c: '#7fd3f0', label: 1 }, { pts: s120.map(s => [s.t, s.tsb]), c: '#c3a6ff', w: 1.5, label: 1 }],
+        { label: 'Fitness, fatigue and form over 120 days', zero: 1, xt, empty: 'Import some runs in RunLog to see your fitness trend.', tip: (t, p) => `<b>${shortDate(t)}</b> · fitness ${p[0][1].toFixed(1)} · fatigue ${p[1][1].toFixed(1)} · form ${p[2][1].toFixed(1)}` })}
+      <div class="note">Worked out from heart rate and time (resting ${cfg.rhr}, max ${cfg.maxHr} bpm). Positive form means rested, negative means tired. Runs without heart rate are estimated.</div></div>`;
+  // sport split + weekly load
+  const since90 = addDays(today, -89), hrs = { run: 0, bike: 0, gym: 0 };
+  acts.filter(a => a.t >= since90).forEach(a => { hrs[a.kind] = (hrs[a.kind] || 0) + a.min / 60; });
+  const tot = Object.values(hrs).reduce((a, b) => a + b, 0);
+  let ring = '', off = 0; const R = 34, C = 2 * Math.PI * R;
+  Object.entries(hrs).forEach(([k, v]) => { if (!v) return; const len = v / tot * C; ring += `<circle r="${R}" cx="44" cy="44" fill="none" stroke="${KIND[k].c}" stroke-width="12" stroke-dasharray="${Math.max(0, len - 2).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 44 44)"/>`; off += len; });
+  const weeks = []; for (let i = 13; i >= 0; i--) { const ws = addDays(wkStart, -7 * i); weeks.push({ ws, v: acts.filter(a => a.t >= ws && a.t < addDays(ws, 7)).reduce((s, a) => s + a.load, 0) }); }
+  html += `<div class="two">
+    <div class="card"><div class="ch"><span>Sport split</span><i>90 days</i></div>
+      <div class="big">${tot ? Math.round(hrs.run / tot * 100) : 0}<small>% running</small></div>
+      <div class="ring" style="margin-top:8px"><svg viewBox="0 0 88 88" width="88" height="88"><circle r="${R}" cx="44" cy="44" fill="none" stroke="#262b33" stroke-width="12"/>${ring}</svg>
+      <div class="rl">${Object.entries(hrs).map(([k, v]) => `<div><i style="background:${KIND[k].c}"></i>${KIND[k].name}<b>${v.toFixed(1)} h</b></div>`).join('')}</div></div></div>
+    <div class="card"><div class="ch"><span>Weekly load</span><i>14 weeks</i></div>
+      <div class="big">${Math.round(weeks[13].v)}<small>this week</small></div>
+      ${barChart('wl', weeks.map((w, i) => ({ v: w.v, lab: i % 4 === 1 ? shortDate(w.ws) : '', dim: i === 13, ws: w.ws })), { c: '#ff6b35', h: 130, label: 'Weekly training load', tip: b => `<b>${Math.round(b.v)}</b> load · week of ${shortDate(b.ws)}` })}
+    </div></div>`;
+  // sessions
+  const recent = acts.filter(a => a.t >= addDays(today, -20)).reverse().slice(0, 14);
+  html += `<div class="card" style="margin-top:12px"><div class="ch"><span>Sessions</span><i>${recent.length} recent</i></div><div class="sess">${recent.length ? recent.map(a => `<a class="srow" href="${a.href}"><span><small>${new Date(a.t).toLocaleDateString(undefined, { weekday: 'short' })}</small>${shortDate(a.t)}</span>
+      <span><span class="dot" style="background:${KIND[a.kind].c}"></span>${esc(a.label)}<small>${fmtDur(a.min * 60)}${a.hr ? ' · ' + a.hr + ' bpm' : ''}${a.kind === 'run' && a.dist ? ' · ' + fmtPace(a.min * 60 / a.dist) + ' /' + unit : ''}</small></span>
+      <span class="v">${a.dist ? fmtDist(a.dist) + ' ' + unit : ''}</span><span class="ld" title="training load">${Math.round(a.load)}${a.est ? '*' : ''}</span></a>`).join('') : '<div class="empty">No sessions in the last 3 weeks.</div>'}</div>
+    <div class="src">Right column is training load. * estimated (no heart rate).</div></div>`;
+  $('pFitness').innerHTML = html; wireCharts($('pFitness'));
+}
+
+/* ---------- page 2: plan ---------- */
+const runsOn = k => runs.filter(r => dayKey(r.start) === k), ridesOn = k => rides.filter(r => dayKey(r.start) === k), gymOn = k => (wo.log || []).filter(l => dayKey(l.start) === k);
+const presetById = id => wo.presets.find(p => p.id === id), ivById = id => ivs.find(v => v.id === id);
+function planInfo(x) {
+  if (!x || x === 'rest') return null;
+  if (x === 'run' || x === 'bike' || x === 'swim') return { name: { run: 'Run', bike: 'Bike', swim: 'Swim' }[x], kind: x, href: x === 'run' ? 'index.html' : 'index.html#bike' };
+  if (x.startsWith('i:')) { const v = ivById(x.slice(2)); return v ? { name: v.name, kind: v.sport, min: Math.round((v.warm || []).concat(...Array(+v.times || 1).fill(v.main || []), v.cool || []).reduce((s, g) => s + (g.sec || 0), 0) / 60), href: v.sport === 'bike' ? 'index.html#bike-intervals' : 'index.html#intervals' } : null; }
+  const p = presetById(x); return p ? { name: p.name, kind: 'gym', href: 'index.html#workout', ex: p.ex } : null;
+}
+const isDone = (k, info) => info.kind === 'run' ? runsOn(k).length > 0 : info.kind === 'bike' ? ridesOn(k).length > 0 : info.kind === 'gym' ? gymOn(k).length > 0 : false;
+// training phases, counted back from race week
+const raceWeek = weekStart(raceDay), nowWeek = weekStart(today);
+const PH = [['Taper', 3, '#3ddc84'], ['Peak', 3, '#ffb38f'], ['Build', 6, '#ff7a45'], ['Base', 6, '#d8632f']];
+const FOCUS = {
+  Foundation: 'Run 3–4 times a week, mostly easy, and grow your long run slowly toward about 15 km. Keep your 3 strength days going.',
+  Base: 'Add a 4th or 5th run. Long run grows from 16 to 24 km. Keep almost everything easy, with short strides after 1–2 runs.',
+  Build: 'One quality session a week (tempo or intervals). Long run up to 28–30 km, with some kilometres at marathon pace.',
+  Peak: 'Your biggest weeks. Long run up to about 32 km. Practise race-day fuelling and kit on long runs.',
+  Taper: 'Cut volume by 20–50% but keep a little pace. Sleep, eat well and arrive fresh. Strength drops to light sessions.'
+};
+function phaseOf(ws) {
+  let w = Math.round((raceWeek - ws) / (7 * DAY)), acc = 0;
+  for (const [n, len, c] of PH) { if (w < acc + len) return { n, c }; acc += len; }
+  return { n: 'Foundation', c: '#8a4a2c' };
+}
+function renderPlan() {
+  const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1), daysIn = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const keys = Array.from({ length: daysIn }, (_, i) => dayKey(new Date(now.getFullYear(), now.getMonth(), i + 1)));
+  const planned = keys.map(k => ({ k, info: planInfo(wo.days[k]) })).filter(x => x.info);
+  const due = planned.filter(x => x.k <= todayK), done = due.filter(x => isDone(x.k, x.info));
+  // next session: first planned day from today on that isn't done yet
+  const future = Object.keys(wo.days).filter(k => k >= todayK).sort().map(k => ({ k, info: planInfo(wo.days[k]) })).filter(x => x.info && !(x.k === todayK && isDone(x.k, x.info)));
+  const nx = future[0];
+  const nxDay = nx ? new Date(nx.k + 'T12:00:00') : null;
+  const nxWhen = nx ? (nx.k === todayK ? 'Today' : nx.k === dayKey(addDays(today, 1)) ? 'Tomorrow' : nxDay.toLocaleDateString(undefined, { weekday: 'short' })) : '';
+  const monthMin = acts.filter(a => a.t >= m0.getTime()).reduce((s, a) => s + a.min, 0);
+  const plannedMin = planned.reduce((s, x) => s + (x.info.min || 0), 0);
+  let html = `<div class="kicker">${esc(m0.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }))} · from your RunLog calendar</div>
+    <h1>${planned.length ? `${done.length} of ${due.length} planned sessions done.` : 'Nothing planned this month yet.'} <em>${nx ? `Next up: ${nxWhen}, ${esc(nx.info.name)}.` : 'Plan some days in RunLog’s Workout calendar.'}</em></h1>
+    <div class="sub"><span><b>${Math.round(monthMin)} min</b> logged this month</span><span><b>${planned.length}</b> sessions planned</span><span><b>${Math.ceil(daysTo / 7)}</b> weeks to race day</span></div>`;
+  // calendar
+  const lead = (m0.getDay() + 6) % 7;
+  html += `<div class="card"><div class="ch"><span>${esc(m0.toLocaleDateString(undefined, { month: 'long' }))}</span><i>${due.length ? Math.round(done.length / due.length * 100) : 0}% done so far</i></div>
+    <div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<div class="h">${d}</div>`).join('')}${'<div></div>'.repeat(lead)}
+    ${keys.map((k, i) => { const info = planInfo(wo.days[k]), did = runsOn(k).length + ridesOn(k).length + gymOn(k).length > 0, dn = info && isDone(k, info), miss = info && !dn && k < todayK;
+      return `<div class="d${k === todayK ? ' today' : ''}${info ? ' pl' : ''}${dn ? ' dn' : ''}${miss ? ' miss' : ''}" title="${info ? esc(info.name) : ''}">${i + 1}${did ? '<i></i>' : ''}</div>`; }).join('')}</div>
+    <div class="legend" style="margin-top:8px"><span><i style="background:#3ddc84;height:8px;width:8px;border-radius:2px"></i>Planned and done</span><span><i style="background:#5a3220;height:8px;width:8px;border-radius:2px"></i>Planned</span><span><i style="background:#7fd3f0;height:5px;width:5px;border-radius:50%"></i>Activity logged</span></div></div>`;
+  // month so far + next
+  html += `<div class="two">
+    <div class="card"><div class="ch"><span>Month so far</span></div><div class="big">${due.length ? Math.round(done.length / due.length * 100) : 0}<small>% done</small></div>
+      <div class="bars2"><div>Planned<s><u style="width:100%;background:#4a4f5a"></u></s><b>${planned.length}</b></div><div>Done<s><u style="width:${planned.length ? done.length / planned.length * 100 : 0}%;background:#3ddc84"></u></s><b>${done.length}</b></div><div>Missed<s><u style="width:${planned.length ? (due.length - done.length) / planned.length * 100 : 0}%;background:#ff8a8a"></u></s><b>${due.length - done.length}</b></div></div></div>
+    <div class="card"><div class="ch"><span>Next session</span>${nx ? `<i>${esc(nxWhen)}</i>` : ''}</div>${nx ? `<div class="big" style="color:var(--accent)">${nx.info.min ? nx.info.min + '<small>min</small>' : esc(KIND[nx.info.kind === 'gym' ? 'gym' : nx.info.kind]?.name || '')}</div>
+      ${nx.info.name !== (KIND[nx.info.kind] || {}).name ? `<div style="font-size:13px;margin-top:4px">${esc(nx.info.name)}</div>` : `<div style="font-size:13px;margin-top:4px">${nx.info.kind === 'run' ? 'Planned run day' : 'Planned ride day'}</div>`}${nx.info.ex ? `<div class="note">${nx.info.ex.length} exercises</div>` : ''}<a href="${nx.info.href}" style="display:inline-flex;margin-top:8px;background:var(--accent);color:#1a0d06;text-decoration:none;font-weight:700;padding:8px 12px;border-radius:10px">Open in RunLog</a>` : '<div class="empty">Nothing planned ahead.</div>'}</div></div>`;
+  // weeks to race
+  const wks = []; for (let ws = nowWeek; ws <= raceWeek; ws = addDays(ws, 7)) wks.push(ws);
+  const curPh = phaseOf(nowWeek);
+  html += `<div class="card" style="margin-top:12px"><div class="ch"><span>Weeks to race day</span><i>${wks.length} weeks</i></div>
+    <div class="weeks" id="weeks">${wks.map((ws, i) => { const ph = phaseOf(ws), min = acts.filter(a => a.kind === 'run' && a.t >= ws && a.t < addDays(ws, 7)).reduce((s, a) => s + a.min, 0);
+      return `<div class="wk${ws === nowWeek ? ' now' : ''}"><b>W${i + 1}</b>${shortDate(ws)}<s><u style="height:${Math.min(100, min / 300 * 100)}%;background:${ph.c}"></u></s>${ws <= nowWeek ? Math.round(min) + ' min' : '&nbsp;'}<br><em style="color:${ph.c}">${ws === raceWeek ? 'Race' : ph.n}</em></div>`; }).join('')}</div>
+    <div class="focus">Now: <b>${curPh.n}</b>. ${FOCUS[curPh.n]}</div>
+    <div class="src">Bars show running minutes each week. Phases are general guidance for a first marathon, counted back from race day, not a coach’s plan.</div></div>`;
+  $('pPlan').innerHTML = html;
+  const cur = document.querySelector('.wk.now'), wb = $('weeks'); if (cur) wb.scrollLeft = Math.max(0, cur.getBoundingClientRect().left - wb.getBoundingClientRect().left + wb.scrollLeft - 8);
+}
+
+/* ---------- best efforts and race prediction ---------- */
+function bestEffort(prof, D) {
+  if (!prof || prof.length < 2 || prof[prof.length - 1][0] < D * 0.999) return null;
+  let best = Infinity, j = 0;
+  for (let i = 1; i < prof.length; i++) {
+    const target = prof[i][0] - D; if (target < 0) continue;
+    while (j + 1 < i && prof[j + 1][0] <= target) j++;
+    const [d0, t0] = prof[j], [d1, t1] = prof[j + 1];
+    const ts = t0 + (d1 > d0 ? (target - d0) / (d1 - d0) : 0) * (t1 - t0);
+    if (prof[i][1] - ts > 0) best = Math.min(best, prof[i][1] - ts);
+  }
+  return isFinite(best) && best / D * 1000 >= 150 ? best : null;
+}
+const EFF = [['5 km', 5000], ['10 km', 10000], ['Half', 21097.5], ['30 km', 30000]];
+function bestRecent(days) {
+  const since = addDays(today, -days); let best = null;
+  for (const r of runs) {
+    if (r.start < since || r.source === 'Sample') continue;
+    for (const [n, D] of EFF) {
+      let t = bestEffort(r.prof, D);
+      if (t == null && !r.prof && r.distance >= D * 0.995 && r.duration) t = r.duration * D / r.distance;
+      if (t == null) continue;
+      const pred = t * Math.pow(cfg.dist / D, 1.06); // Riegel
+      if (!best || pred < best.pred) best = { n, D, t, pred, when: r.start };
+    }
+  }
+  return best;
+}
+const pred = bestRecent(120) || bestRecent(400);
+const equiv = D => pred ? pred.t * Math.pow(D / pred.D, 1.06) : null;
+
+/* ---------- page 3: race goal ---------- */
+function renderRace() {
+  const goal = parseHMS(cfg.goal), gp = goal ? goal / cfg.dist : null, pp = pred ? pred.pred / cfg.dist : null;
+  const longest = runs.filter(r => r.start >= addDays(today, -56)).reduce((m, r) => Math.max(m, r.distance || 0), 0);
+  const ph = phaseOf(nowWeek);
+  let html = `<div class="kicker">${esc(cfg.name)} · Sunday, September 12, 2027 · 7:00 am</div>
+    <h1>${daysTo} days to Georgina. <em>${goal ? `The target is ${fmtDur(goal)}.` : pred ? `You’re on track for about ${fmtDur(pred.pred)}.` : 'Set a goal time below.'}</em></h1>
+    <div class="sub">${goal ? `<span><b>${fmtPace(gp)} /${unit}</b> needed</span>` : ''}${pred ? `<span>Predicted <b>${fmtDur(pred.pred)}</b></span>` : ''}<span>Longest run (8 weeks) <b>${fmtDist(longest)} ${unit}</b></span></div>
+    <div class="card"><div class="racehead"><div><div class="ch"><span>Georgina Marathon</span></div><div class="big">${goal ? fmtDur(goal) : '–:–:–'}</div></div><i class="proto" style="font-style:normal">Fall 2027</i></div>
+      <div class="facts"><span>42.2 km</span><span>Flat Lake Simcoe shoreline</span><span>6-hour cut-off</span><span>Aid every 2.5–3 km</span><span>Jacksons Point, ON</span></div>
+      <label class="goal">Goal time <input id="goalIn" inputmode="numeric" placeholder="e.g. 4:15:00" value="${esc(cfg.goal)}" aria-label="Goal time, hours:minutes:seconds"> ${pred ? `<button type="button" id="usePred" style="all:unset;cursor:pointer;color:var(--accent);font-weight:600">Use prediction</button>` : ''}</label>
+      <div class="pace">
+        ${goal ? `<div>Target<s><u style="width:${(96 * Math.min(gp, pp || gp) / gp).toFixed(1)}%;background:#ff6b35"></u></s><b>${fmtPace(gp)} /${unit}</b></div>` : ''}
+        ${pred ? `<div>Predicted<s><u style="width:${(96 * Math.min(pp, gp || pp) / pp).toFixed(1)}%;background:#7fd3f0"></u></s><b>${fmtPace(pp)} /${unit}</b></div>` : ''}
+      </div>
+      ${goal && pred ? `<div class="gap">${pp > gp ? `<b>${Math.round((pp - gp) * UM)} s per ${unit}</b> to find, ${fmtDur(pred.pred - goal)} in total.` : `<b>On track:</b> your prediction is ${fmtDur(goal - pred.pred)} faster than the goal.`}</div>` : ''}
+      <div class="src">${pred ? `Predicted from your ${pred.n} best of ${fmtDur(pred.t)} on ${shortDate(pred.when)} (Riegel formula). Predictions from short races are optimistic for a first marathon; long runs make them more reliable.` : 'Run 5 km or more with GPS and the app will predict your marathon time.'} Race info from raceroster.com.</div></div>`;
+  // season timeline
+  const span = raceDay - today, segs = [];
+  let ws = nowWeek; while (ws <= raceWeek) { const p = phaseOf(ws), s = Math.max(ws, today), e = Math.min(addDays(ws, 7), raceDay + DAY); if (segs.length && segs[segs.length - 1].n === p.n) segs[segs.length - 1].e = e; else segs.push({ n: p.n, c: p.c, s, e }); ws = addDays(ws, 7); }
+  const months = []; for (let d = new Date(new Date(today).getFullYear(), new Date(today).getMonth() + 1, 1); d.getTime() < raceDay; d.setMonth(d.getMonth() + 1)) months.push(d.getTime());
+  html += `<div class="card"><div class="ch"><span>Season timeline</span><i>today → race</i></div>
+    <div class="tl"><div class="row">${segs.map(s => `<div style="flex:${(s.e - s.s) / span};background:${s.c}" title="${s.n}">${(s.e - s.s) / span > .09 ? s.n : ''}</div>`).join('')}</div>
+    <div class="ticks">${months.filter((_, i) => i % 2 === 0).map(t => `<span style="left:${(t - today) / span * 100}%">${new Date(t).toLocaleDateString(undefined, { month: 'short' })}</span>`).join('')}</div></div>
+    <div class="focus">You’re in <b>${ph.n}</b>: ${FOCUS[ph.n]}</div></div>`;
+  // fitness vs target
+  const s = series.slice(-150), tgt = cfg.ctlTarget, pts = s.map(x => [x.t, x.ctl]);
+  const xt = [[s[0].t, shortDate(s[0].t)], [today, 'Today'], [raceDay, 'Race']];
+  html += `<div class="card"><div class="ch"><span>Fitness against target</span><i>target ${tgt}</i></div><div class="big">${nowS.ctl.toFixed(1)}<small>fitness today</small></div>
+    ${lineChart('ft', [{ pts, c: '#ff6b35', w: 2.5, label: 1 }, { pts: [[today, nowS.ctl], [raceDay - 21 * DAY, tgt], [raceDay, tgt - 4]], c: '#ffb38f', dash: 1, noTip: 1 }],
+      { label: 'Fitness so far and the climb to the race-day target', x1: raceDay, yExtra: [tgt, 0], y0: 0, xt, marks: [[raceDay - 21 * DAY, tgt, '#ffb38f', 'Target ' + tgt]], tip: (t, p) => `<b>${shortDate(t)}</b> · fitness ${p[0][1].toFixed(1)}` })}
+    <div class="note">Dashed line: a steady climb to the target by the start of the taper, then a small drop as you rest. A target around ${tgt} is a sensible first-marathon goal; change it below.</div></div>`;
+  // zones
+  const hrr = cfg.maxHr - cfg.rhr, Z = [['Z1 Recovery', .5, .6, '#8a4a2c'], ['Z2 Easy', .6, .7, '#b0562d'], ['Z3 Aerobic', .7, .8, '#d8632f'], ['Z4 Threshold', .8, .9, '#ff7a45'], ['Z5 Max', .9, 1, '#ffb894']];
+  const mp = gp || pp;
+  const thrPace = pred ? 3600 / (pred.D * Math.pow(3600 / pred.t, 1 / 1.06)) : null;
+  html += `<div class="card"><div class="ch"><span>Zones</span><i>rest ${cfg.rhr} · max ${cfg.maxHr} bpm</i></div>
+    ${mp ? `<div class="big">${fmtPace(mp)}<small>per ${unit} marathon pace</small></div>` : ''}
+    <div class="zones">${Z.map(([n, a, b, c]) => `<div><span>${n}</span><s style="background:${c};width:${(b - .4) / .6 * 100}%"></s><b>${Math.round(cfg.rhr + a * hrr)}–${Math.round(cfg.rhr + b * hrr)}</b></div>`).join('')}</div>
+    ${mp ? `<div class="zones" style="margin-top:12px">
+      <div><span>Easy runs<small>most of your running</small></span><s style="background:#b0562d;width:55%"></s><b>${fmtPace(mp + 75 / 1000)}–${fmtPace(mp + 45 / 1000)}</b></div>
+      <div><span>Marathon pace<small>${gp ? 'from your goal' : 'from prediction'}</small></span><s style="background:#ff7a45;width:75%"></s><b>${fmtPace(mp)}</b></div>
+      ${thrPace ? `<div><span>Threshold<small>tempo runs</small></span><s style="background:#ffb894;width:90%"></s><b>${fmtPace(thrPace)}</b></div>` : ''}</div>` : ''}
+    <div class="src">Heart-rate zones use your heart-rate reserve (Karvonen). Paces per ${unit}.</div></div>`;
+  // settings
+  html += `<div class="card"><div class="ch"><span>Settings</span></div><div class="set">
+      <label>Resting HR<input id="sRhr" type="number" inputmode="numeric" min="30" max="110" value="${cfg.rhr}"></label>
+      <label>Max HR<input id="sMax" type="number" inputmode="numeric" min="140" max="230" value="${cfg.maxHr}"></label>
+      <label>Fitness target<input id="sTgt" type="number" inputmode="numeric" min="20" max="120" value="${cfg.ctlTarget}"></label></div>
+    <div class="note">Saved on this phone. Changes update every page.</div></div>`;
+  $('pRace').innerHTML = html; wireCharts($('pRace'));
+  const commit = () => { renderAll(); };
+  $('goalIn').onchange = e => { const v = e.target.value.trim(); cfg.goal = parseHMS(v) ? v : ''; saveCfg(); commit(); };
+  if ($('usePred')) $('usePred').onclick = () => { cfg.goal = fmtDur(Math.ceil(pred.pred / 60) * 60); saveCfg(); commit(); };
+  [['sRhr', 'rhr'], ['sMax', 'maxHr'], ['sTgt', 'ctlTarget']].forEach(([id, k]) => $(id).onchange = e => { const v = +e.target.value; if (v > 0) { cfg[k] = v; saveCfg(); location.reload(); } });
+}
+
+/* ---------- page 4: strength ---------- */
+const MUSCLE_NAME = { chest: 'Chest', delts: 'Shoulders', biceps: 'Biceps', forearms: 'Forearms', abs: 'Abs', obliques: 'Obliques', hipflex: 'Hip flexors', adductors: 'Inner thighs', quads: 'Quads', shins: 'Shins', traps: 'Traps', upperback: 'Upper back', lats: 'Lats', triceps: 'Triceps', lowerback: 'Lower back', glutes: 'Glutes', hamstrings: 'Hamstrings', calves: 'Calves' };
+const LEGS = ['quads', 'hamstrings', 'glutes', 'calves', 'shins', 'adductors', 'hipflex'], CORE = ['abs', 'obliques', 'lowerback'];
+function musclesOf(name) {
+  const n = name.toLowerCase(), m = new Set(), has = r => r.test(n);
+  if (has(/heel walk|toe walk/)) { m.add('shins'); m.add('calves'); }
+  if (has(/tib/)) m.add('shins');
+  if (has(/eversion|inversion|ankle/)) { m.add('shins'); m.add('calves'); }
+  if (has(/calf|soleus/)) m.add('calves');
+  if (has(/sissy|leg extension/)) m.add('quads');
+  if (has(/squat|leg press|lunge|step|split/) && !has(/sissy/)) { m.add('quads'); m.add('glutes'); }
+  if (has(/hamstring|leg curl|rdl|romanian|good morning|nordic/)) { m.add('hamstrings'); m.add('glutes'); }
+  if (has(/deadlift/)) { m.add('hamstrings'); m.add('glutes'); m.add('lowerback'); }
+  if (has(/hip thrust|bridge|glute|clam|abduction|lateral walk|side step/)) m.add('glutes');
+  if (has(/copenhagen|adductor/)) { m.add('adductors'); m.add('obliques'); }
+  if (has(/knee drive|hip flexor|leg raise|march/)) { m.add('hipflex'); m.add('abs'); }
+  if (has(/plank|crunch|dead bug|sit-?up|twist|pallof|ab wheel|hollow/)) { m.add('abs'); if (has(/side|twist|pallof|copenhagen/)) m.add('obliques'); }
+  if (has(/bench|push-?up|dip|chest|fly/)) { m.add('chest'); m.add('triceps'); m.add('delts'); }
+  if (has(/overhead|shoulder press|military|lateral raise|arnold/)) m.add('delts');
+  if (has(/face pull|rear delt|reverse fly/)) { m.add('upperback'); m.add('delts'); }
+  if (has(/row|pull-?up|chin-?up|pulldown|lat /)) { m.add('lats'); m.add('upperback'); m.add('biceps'); }
+  if (has(/curl/) && !has(/leg curl|hamstring/)) m.add('biceps');
+  if (has(/tricep|skull|pushdown|extension/) && !has(/leg extension/)) m.add('triceps');
+  if (has(/shrug/)) m.add('traps');
+  if (has(/farmer|carry/)) { m.add('forearms'); m.add('traps'); }
+  return [...m];
+}
+const FRONT = [
+  ['delts', 'ellipse', { cx: 33, cy: 64, rx: 10, ry: 9 }], ['delts', 'ellipse', { cx: 87, cy: 64, rx: 10, ry: 9 }],
+  ['chest', 'rect', { x: 41, y: 58, width: 18, height: 22, rx: 6 }], ['chest', 'rect', { x: 61, y: 58, width: 18, height: 22, rx: 6 }],
+  ['abs', 'rect', { x: 49, y: 84, width: 22, height: 44, rx: 6 }], ['obliques', 'rect', { x: 40, y: 86, width: 7, height: 38, rx: 3.5 }], ['obliques', 'rect', { x: 73, y: 86, width: 7, height: 38, rx: 3.5 }],
+  ['biceps', 'ellipse', { cx: 26, cy: 92, rx: 6, ry: 14 }], ['biceps', 'ellipse', { cx: 94, cy: 92, rx: 6, ry: 14 }],
+  ['forearms', 'ellipse', { cx: 22, cy: 124, rx: 5, ry: 15 }], ['forearms', 'ellipse', { cx: 98, cy: 124, rx: 5, ry: 15 }],
+  ['hipflex', 'ellipse', { cx: 49, cy: 137, rx: 6, ry: 6 }], ['hipflex', 'ellipse', { cx: 71, cy: 137, rx: 6, ry: 6 }],
+  ['quads', 'ellipse', { cx: 47, cy: 170, rx: 10, ry: 25 }], ['quads', 'ellipse', { cx: 73, cy: 170, rx: 10, ry: 25 }],
+  ['adductors', 'ellipse', { cx: 57.5, cy: 158, rx: 3.5, ry: 16 }], ['adductors', 'ellipse', { cx: 62.5, cy: 158, rx: 3.5, ry: 16 }],
+  ['shins', 'ellipse', { cx: 47, cy: 223, rx: 6, ry: 20 }], ['shins', 'ellipse', { cx: 73, cy: 223, rx: 6, ry: 20 }]
+];
+const BACK = [
+  ['traps', 'path', { d: 'M48 50 L72 50 L80 62 L60 70 L40 62 Z' }],
+  ['delts', 'ellipse', { cx: 33, cy: 64, rx: 10, ry: 9 }], ['delts', 'ellipse', { cx: 87, cy: 64, rx: 10, ry: 9 }],
+  ['upperback', 'rect', { x: 46, y: 70, width: 28, height: 18, rx: 5 }],
+  ['lats', 'ellipse', { cx: 42, cy: 98, rx: 8, ry: 18 }], ['lats', 'ellipse', { cx: 78, cy: 98, rx: 8, ry: 18 }],
+  ['triceps', 'ellipse', { cx: 26, cy: 90, rx: 6, ry: 14 }], ['triceps', 'ellipse', { cx: 94, cy: 90, rx: 6, ry: 14 }],
+  ['forearms', 'ellipse', { cx: 22, cy: 124, rx: 5, ry: 15 }], ['forearms', 'ellipse', { cx: 98, cy: 124, rx: 5, ry: 15 }],
+  ['lowerback', 'rect', { x: 51, y: 92, width: 18, height: 34, rx: 6 }],
+  ['glutes', 'ellipse', { cx: 50, cy: 145, rx: 11, ry: 12 }], ['glutes', 'ellipse', { cx: 70, cy: 145, rx: 11, ry: 12 }],
+  ['hamstrings', 'ellipse', { cx: 48, cy: 182, rx: 9, ry: 22 }], ['hamstrings', 'ellipse', { cx: 72, cy: 182, rx: 9, ry: 22 }],
+  ['calves', 'ellipse', { cx: 48, cy: 225, rx: 7, ry: 18 }], ['calves', 'ellipse', { cx: 72, cy: 225, rx: 7, ry: 18 }]
+];
+const SIL = '<g fill="#2a2f37"><circle cx="60" cy="22" r="14"/><rect x="54" y="34" width="12" height="12" rx="4"/><rect x="36" y="48" width="48" height="94" rx="16"/><rect x="16" y="56" width="18" height="90" rx="9"/><rect x="86" y="56" width="18" height="90" rx="9"/><rect x="36" y="130" width="23" height="118" rx="10"/><rect x="61" y="130" width="23" height="118" rx="10"/></g>';
+const sets28 = {};
+const since28 = addDays(today, -27);
+(wo.log || []).filter(l => l.start >= since28).forEach(l => (l.ex || []).forEach(e => { const n = (e.sets || []).filter(s => s.done).length; if (!n) return; musclesOf(e.name || '').forEach(m => { sets28[m] = (sets28[m] || 0) + n; }); }));
+const shade = n => !n ? '#3a404a' : n < 8 ? '#8a4a2c' : n < 16 ? '#d8632f' : '#ffb894';
+function body(parts) {
+  return `<svg viewBox="0 0 120 252" role="img">${SIL}${parts.map(([m, tag, a]) => `<${tag} class="m" data-m="${m}" fill="${shade(sets28[m])}" ${Object.entries(a).map(([k, v]) => `${k}="${v}"`).join(' ')}><title>${MUSCLE_NAME[m]}: ${sets28[m] || 0} sets</title></${tag}>`).join('')}</svg>`;
+}
+const toKg = s => s.w === '' || s.w == null ? 0 : (s.wu === 'lb' ? +s.w * 0.45359237 : +s.w);
+const inU = kg => wUnit === 'kg' ? kg : kg / 0.45359237;
+function renderStrength() {
+  const total = Object.values(sets28).reduce((a, b) => a + b, 0) ? (wo.log || []).filter(l => l.start >= since28).reduce((s, l) => s + (l.ex || []).reduce((t, e) => t + (e.sets || []).filter(x => x.done).length, 0), 0) : 0;
+  const grp = g => g.reduce((s, m) => s + (sets28[m] || 0), 0);
+  const legs = grp(LEGS), core = grp(CORE), upper = Object.keys(MUSCLE_NAME).filter(m => !LEGS.includes(m) && !CORE.includes(m)).reduce((s, m) => s + (sets28[m] || 0), 0);
+  const top = Object.entries(sets28).sort((a, b) => b[1] - a[1])[0];
+  const lead = legs >= core && legs >= upper ? 'Legs carry the load.' : core >= upper ? 'Your core carries the load.' : 'Your upper body carries the load.';
+  const untrained = Object.keys(MUSCLE_NAME).filter(m => !sets28[m]).map(m => MUSCLE_NAME[m]);
+  let html = `<div class="kicker">Strength · last 28 days, from your RunLog workouts</div>
+    <h1>${top ? `${lead} <em>${top[1]} hard sets on ${MUSCLE_NAME[top[0]].toLowerCase()} in 28 days.</em>` : 'No strength sessions in the last 28 days. <em>Finish a workout in RunLog to fill the map.</em>'}</h1>
+    <div class="sub"><span><b>${total}</b> sets done</span><span><b>${(wo.log || []).filter(l => l.start >= since28).length}</b> sessions</span>${untrained.length && top ? `<span>Untrained: ${esc(untrained.slice(0, 4).join(', '))}${untrained.length > 4 ? '…' : ''}</span>` : ''}</div>
+    <div class="card"><div class="ch"><span>Muscle map</span><i>28 days</i></div>
+      <div class="bodies"><figure>${body(FRONT)}<figcaption>Front</figcaption></figure><figure>${body(BACK)}<figcaption>Back</figcaption></figure></div>
+      <div class="mtip" id="mtip">Tap a muscle to see its sets.</div>
+      <div class="legend" style="justify-content:center"><span><i style="background:#8a4a2c;height:8px;width:8px"></i>1–7 sets</span><span><i style="background:#d8632f;height:8px;width:8px"></i>8–15</span><span><i style="background:#ffb894;height:8px;width:8px"></i>16+</span><span><i style="background:#3a404a;height:8px;width:8px"></i>Untrained</span></div>
+      ${top ? `<div class="mlist">${Object.entries(sets28).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<div><span>${MUSCLE_NAME[m]}</span><s style="width:${n / top[1] * 100}%;background:${shade(n)}"></s><b>${n}</b></div>`).join('')}</div>` : ''}
+      <div class="src">Each finished set counts for every muscle the exercise mainly works.</div></div>`;
+  // estimated 1-rep max for the lifts you do most
+  const sess = {};
+  (wo.log || []).forEach(l => (l.ex || []).forEach(e => { const best = (e.sets || []).filter(s => s.done && toKg(s) > 0 && parseInt(s.reps) > 0 && parseInt(s.reps) <= 12).reduce((m, s) => Math.max(m, toKg(s) * (1 + parseInt(s.reps) / 30)), 0); if (best) (sess[e.name] = sess[e.name] || []).push([l.start, inU(best)]); }));
+  const lifts = Object.entries(sess).filter(([, p]) => p.length >= 2).sort((a, b) => b[1].length - a[1].length).slice(0, 3);
+  const LC = ['#ff6b35', '#7fd3f0', '#c3a6ff'];
+  html += `<div class="card"><div class="ch"><span>Estimated 1-rep max</span><i>${wUnit}</i></div>${lifts.length ? `<div class="big">${Math.round(lifts[0][1][lifts[0][1].length - 1][1])}<small>${wUnit} ${esc(lifts[0][0])}</small></div>
+    <div class="legend">${lifts.map(([n], i) => `<span><i style="background:${LC[i]}"></i>${esc(n)}</span>`).join('')}</div>
+    ${lineChart('rm', lifts.map(([, p], i) => ({ pts: p.sort((a, b) => a[0] - b[0]), c: LC[i], label: 1 })), { label: 'Estimated one-rep max over time', tip: (t, p) => `<b>${shortDate(t)}</b> · ${p.map(x => x ? Math.round(x[1]) : '–').join(' / ')} ${wUnit}`, xt: [] })}` : '<div class="empty">Log the same weighted exercise in two workouts to see a trend.</div>'}
+    <div class="src">Estimated from your heaviest set of 12 reps or fewer (Epley formula).</div></div>`;
+  // weekly volume
+  const wv = []; for (let i = 9; i >= 0; i--) { const ws = addDays(nowWeek, -7 * i); let v = 0; (wo.log || []).filter(l => l.start >= ws && l.start < addDays(ws, 7)).forEach(l => (l.ex || []).forEach(e => (e.sets || []).filter(s => s.done).forEach(s => { v += inU(toKg(s)) * (parseInt(s.reps) || 0); }))); wv.push({ v, ws, lab: i % 3 === 0 ? shortDate(ws) : '' }); }
+  // next lift from the calendar
+  const nextLift = Object.keys(wo.days).filter(k => k >= todayK).sort().map(k => ({ k, p: presetById(wo.days[k]) })).find(x => x.p && !(x.k === todayK && gymOn(x.k).length));
+  html += `<div class="two"><div class="card"><div class="ch"><span>Weekly volume</span><i>10 weeks</i></div><div class="big">${Math.round(wv[9].v).toLocaleString()}<small>${wUnit}</small></div>
+      ${barChart('vol', wv, { c: '#c3a6ff', h: 120, yf: v => v >= 1000 ? (v / 1000).toFixed(1) + 'k' : Math.round(v), label: 'Weekly lifting volume', tip: b => `<b>${Math.round(b.v).toLocaleString()} ${wUnit}</b> · week of ${shortDate(b.ws)}` })}</div>
+    <div class="card"><div class="ch"><span>Next lift</span>${nextLift ? `<i>${esc(new Date(nextLift.k + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}</i>` : ''}</div>
+      ${nextLift ? `<div style="font-weight:600">${esc(nextLift.p.name)}</div><div class="lift">${nextLift.p.ex.map(e => `<div><span>${esc(e.name)}</span><span>${e.sets}×${esc(String(e.reps))}</span></div>`).join('')}</div>` : '<div class="empty">No strength day planned. Add one in RunLog’s calendar.</div>'}</div></div>`;
+  $('pStrength').innerHTML = html; wireCharts($('pStrength'));
+  document.querySelectorAll('.bodies .m').forEach(el => el.onclick = () => {
+    const m = el.dataset.m; document.querySelectorAll('.bodies .m').forEach(x => x.classList.toggle('sel', x.dataset.m === m));
+    $('mtip').innerHTML = `<b>${MUSCLE_NAME[m]}</b>: ${sets28[m] || 0} hard sets in 28 days`;
+  });
+}
+
+/* ---------- page 5: data ---------- */
+function renderData() {
+  const days = new Set(), src = {};
+  const tag = s => /polar/i.test(s) ? 'Polar' : /strava/i.test(s) ? 'Strava' : /manual/i.test(s) ? 'Logged by hand' : /file/i.test(s) ? 'Activity files' : /sample/i.test(s) ? 'Sample' : 'Apple Health';
+  const add = (name, t) => { const o = src[name] || (src[name] = { n: 0, days: new Set(), first: t, last: t }); o.n++; o.days.add(dayKey(t)); o.first = Math.min(o.first, t); o.last = Math.max(o.last, t); days.add(dayKey(t)); };
+  [...runs, ...rides].forEach(r => String(r.source || 'Apple Health').split(' + ').map(tag).filter((v, i, a) => a.indexOf(v) === i).forEach(n => add(n, r.start)));
+  (wo.log || []).forEach(l => add('Gym workouts', l.start));
+  const hDays = health && health.days ? Object.keys(health.days).length : 0, nights = health && health.sleep ? Object.keys(health.sleep).length : 0;
+  const updated = health && health.updated ? Math.round((Date.now() - health.updated) / DAY) : null;
+  const allDays = new Set([...days, ...(health && health.days ? Object.keys(health.days) : [])]);
+  const list = Object.entries(src).sort((a, b) => b[1].days.size - a[1].days.size), top = list[0];
+  const ICON = { 'Apple Health': ['♥', '#ff3b5c'], Polar: ['P', '#d10a11'], Strava: ['S', '#fc4c02'], 'Logged by hand': ['✎', '#4a4f5a'], 'Activity files': ['F', '#3a6ea5'], 'Gym workouts': ['W', '#6b4fd8'], Sample: ['?', '#4a4f5a'] };
+  const maxD = Math.max(1, ...list.map(([, o]) => o.days.size), hDays);
+  let html = `<div class="kicker">Data sources · what RunLog has saved on this phone</div>
+    <h1>${list.length + (hDays ? 1 : 0)} sources, ${allDays.size} days of data. <em>${updated == null ? 'Import your Health export in RunLog to add more.' : updated === 0 ? 'Health data imported today.' : `Last Health import ${updated} day${updated === 1 ? '' : 's'} ago.`}</em></h1>
+    <div class="sub"><span><b>${runs.length}</b> runs</span><span><b>${rides.length}</b> rides</span><span><b>${(wo.log || []).length}</b> gym sessions</span><span><b>${ivs.length}</b> interval workouts</span></div>
+    <div class="card"><div class="ch"><span>Days of data by source</span><i>${list.length + (hDays ? 1 : 0)} sources</i></div>${top ? `<div class="big">${top[1].days.size}<small>days from ${esc(top[0])}</small></div>` : ''}
+      <div class="cov">${list.map(([n, o]) => `<div><span>${esc(n)}</span><s style="width:${o.days.size / maxD * 100}%"></s><b>${o.days.size}</b></div>`).join('')}${hDays ? `<div><span>Daily health</span><s style="width:${hDays / maxD * 100}%;background:#7fd3f0"></s><b>${hDays}</b></div>` : ''}</div></div>
+    <div class="srcs">${list.map(([n, o]) => `<div class="srcc"><div class="t"><i style="background:${(ICON[n] || ['•', '#4a4f5a'])[1]}">${(ICON[n] || ['•'])[0]}</i>${esc(n)}</div><div class="big">${o.n}<small>${n === 'Gym workouts' ? 'sessions' : 'activities'}</small></div><small>${shortDate(o.first)} – ${shortDate(o.last)}</small></div>`).join('')}
+      ${hDays ? `<div class="srcc"><div class="t"><i style="background:#ff3b5c">♥</i>Daily health</div><div class="big">${hDays}<small>days</small></div><small>Steps, calories${nights ? `, ${nights} nights of sleep` : ''}</small></div>` : ''}</div>
+    <div class="card" style="margin-top:12px"><div class="ch"><span>Devices</span></div><div class="lift">
+      <div><span>CMF Watch Pro 3</span><span>runs, rides, heart rate, sleep, steps</span></div>
+      ${runs.some(r => r.hrBySrc && r.hrBySrc.polar) ? '<div><span>Polar heart-rate strap</span><span>chest-strap heart rate</span></div>' : ''}
+      <div><span>iPhone</span><span>steps and distance</span></div></div>
+      <div class="note">Unlike a live dashboard, this isn’t connected to the apps directly. It reads what you import in RunLog, so it’s only as fresh as your last import.</div></div>`;
+  $('pData').innerHTML = html;
+}
+
+/* ---------- paging ---------- */
+const order = ['fitness', 'plan', 'race', 'strength', 'data'], pages = $('pages');
+const go = (id, smooth) => { const i = order.indexOf(id); if (i < 0) return; pages.scrollTo({ left: i * pages.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); };
+const mark = id => { document.querySelectorAll('.nav button').forEach(b => b.setAttribute('aria-current', b.dataset.p === id)); if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id); };
+document.querySelectorAll('.nav button').forEach(b => b.onclick = () => go(b.dataset.p, true));
+let st; pages.addEventListener('scroll', () => { clearTimeout(st); st = setTimeout(() => mark(order[Math.round(pages.scrollLeft / pages.clientWidth)] || 'fitness'), 60); }, { passive: true });
+addEventListener('resize', () => go(location.hash.slice(1) || 'fitness'));
+addEventListener('keydown', e => { if (e.target.closest('input')) return; const i = order.indexOf(location.hash.slice(1) || 'fitness'); if (e.key === 'ArrowRight' && i < 4) go(order[i + 1], true); if (e.key === 'ArrowLeft' && i > 0) go(order[i - 1], true); });
+
+function renderAll() { renderFitness(); renderPlan(); renderRace(); renderStrength(); renderData(); }
+renderAll();
+const startId = order.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'race';
+requestAnimationFrame(() => { go(startId); mark(startId); });
+}
+</script>
+</body>
+</html>
